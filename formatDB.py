@@ -1,4 +1,4 @@
-import sqlite3
+import re, sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -14,33 +14,40 @@ def addNewColumns(columnList):
     print("SYSTEM: Database columns set.")
     
 
-def normalizeTime(timeStr):
-    
+def normalizeTime(timeStr, quiet=False):
+    say = (lambda msg: None) if quiet else print
+    if not timeStr: return
+
+    # sheets often turn "7:00-8:00" into "7:00–8:00" (en dash) or use an em dash
+    timeStr = re.sub(r'[\u2010-\u2015\u2212]', '-', timeStr)
     if '-' not in timeStr:
-        print('SYSTEM: Time formatted incorrectly. Ensure a dash sits between the times and AM/PM is specified at the end.')
+        say('SYSTEM: Time formatted incorrectly. Ensure a dash sits between the times and AM/PM is specified at the end.')
         return
     
     strippedTime = timeStr.replace(" ", "").replace(".", "").replace("(cohost)", "").lower()
 
     ampm = strippedTime[-2:]
     if ampm not in ('am', 'pm'):
-        print('SYSTEM: Time formatted incorrectly. Ensure AM/PM is specified at the end.')
+        say('SYSTEM: Time formatted incorrectly. Ensure AM/PM is specified at the end.')
         return
 
     strippedTime = strippedTime.replace('am', '').replace('pm', '')
     parts = strippedTime.split('-')
 
     if len(parts) != 2:
-        print('SYSTEM: Time formatted incorrectly.')
+        say('SYSTEM: Time formatted incorrectly.')
         return
 
     times = []
-    for part in parts:
-        hours, minutes = normalizePart(part)
-        times.append((hours, minutes))
-
-    endDatetime = toDatetime(times[1], ampm)
-    startDatetime = toDatetime(times[0], ampm)
+    try:
+        for part in parts:
+            hours, minutes = normalizePart(part)
+            times.append((hours, minutes))
+        endDatetime = toDatetime(times[1], ampm)
+        startDatetime = toDatetime(times[0], ampm)
+    except ValueError:
+        say(f'SYSTEM: Time formatted incorrectly: {timeStr}')
+        return
 
     if startDatetime > endDatetime:
         startDatetime -= timedelta(hours=12)

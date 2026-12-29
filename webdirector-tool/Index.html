@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Roboto+Condensed:wght@600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #eef1f5; --card: #ffffff; --ink: #0f172a; --ink-2: #475569; --ink-3: #5b6678;
+    --line: #d8dee7; --red: #9f1d2e; --red-wash: #fbeceb; --amber: #8a5a00; --amber-wash: #fdf3dc;
+    --green: #2f6b3a; --green-wash: #e8f3e6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 Roboto, system-ui, sans-serif; }
+  ::selection { background: #cbd5e1; color: var(--ink); }
+  .num, .chip, .mono { font-variant-numeric: tabular-nums; }
+  .wrap { max-width: 820px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+  header img { height: 28px; width: auto; display: block; }
+  header .rule { width: 1px; height: 24px; background: var(--line); }
+  h1 { font: 600 24px/1.1 "Roboto Condensed", sans-serif; margin: 0; }
+  .info { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: transparent; border: 1px solid transparent; color: var(--ink-2); }
+  .info:hover { background: var(--card); border-color: var(--line); color: var(--ink); }
+  .info[aria-expanded=true], .info[aria-expanded=true]:hover { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .info svg { width: 18px; height: 18px; }
+  #help { margin-bottom: 16px; }
+  #help h2 { margin-bottom: 12px; }
+  #help ol { margin: 0 0 16px; padding-left: 20px; }
+  #help li { margin: 8px 0; }
+  #help dl { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0 0 16px; }
+  #help dt { font-weight: 500; }
+  #help dd { margin: 0; color: var(--ink-2); }
+  #help a, .banner a { color: inherit; text-underline-offset: 3px; }
+  @media (max-width: 560px) { #help dl { grid-template-columns: 1fr; gap: 2px; } #help dd { margin-bottom: 8px; } }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px; margin-bottom: 16px; }
+  .step { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .step b { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); font: 500 12px/1 Roboto, sans-serif; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .step.done b { background: var(--ink); border-color: var(--ink); color: #fff; }
+  h2 { font: 600 20px/1.2 "Roboto Condensed", sans-serif; margin: 0; }
+  p.hint { margin: 0 0 12px; color: var(--ink-2); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input[type=text], input[type=date], textarea { font: inherit; color: inherit; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; width: 100%; transition: border-color .15s ease-out; }
+  input[type=text]:hover, input[type=date]:hover, textarea:hover { border-color: #b6c0ce; }
+  input:focus, textarea:focus, button:focus-visible, select:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+  textarea { min-height: 150px; resize: vertical; }
+  label { display: block; font: 500 13px Roboto, sans-serif; color: var(--ink-2); margin: 16px 0 4px; }
+  label:first-child { margin-top: 0; }
+  button { font: 500 14px Roboto, sans-serif; height: 36px; border-radius: 8px; padding: 0 16px; border: 1px solid var(--ink); background: var(--ink); color: #fff; cursor: pointer; white-space: nowrap; transition: background-color .15s ease-out, border-color .15s ease-out, transform .1s ease-out; }
+  button:hover { background: #1e293b; }
+  button:active { transform: scale(.98); }
+  button.quiet { background: var(--card); color: var(--ink); border-color: var(--line); }
+  button.quiet:hover { border-color: #b6c0ce; background: #f8fafc; }
+  button:disabled, button:disabled:hover { opacity: .45; cursor: default; transform: none; background: var(--ink); }
+  button.quiet:disabled { background: var(--card); }
+  button[aria-busy=true] { opacity: .7; cursor: progress; }
+  .grow { flex: 1; min-width: 220px; }
+  .sheet { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .sheet a { color: var(--ink); font-weight: 500; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+  .sheet a:hover { text-decoration-color: var(--ink-3); }
+  .sheet small { color: var(--ink-2); font-size: 13px; }
+  .status { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
+  .dot.paused { background: var(--ink-3); }
+  .dot.bad { background: var(--red); }
+  .status .mono { font-size: 13px; color: var(--ink-2); }
+  .tally { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 12px; }
+  .chip { font: 500 12px/16px Roboto, sans-serif; padding: 4px 10px; border-radius: 99px; background: var(--paper); color: var(--ink-2); }
+  .chip.err { background: var(--red-wash); color: var(--red); }
+  .chip.warn { background: var(--amber-wash); color: var(--amber); }
+  .chip.ok { background: var(--green-wash); color: var(--green); }
+  details { border-top: 1px solid var(--line); padding: 12px 0 4px; }
+  details summary { cursor: pointer; font-weight: 500; list-style: none; display: flex; gap: 8px; align-items: center; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::before { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); margin: 0 4px 0 2px; transition: transform .15s ease-out; opacity: .7; }
+  details[open] summary::before { transform: rotate(45deg); }
+  details ul { margin: 8px 0 8px; padding-left: 20px; color: var(--ink-2); }
+  details li { margin: 4px 0; }
+  details.err summary { color: var(--red); }
+  details.warn summary { color: var(--amber); }
+  details.fix summary { color: var(--green); }
+  details .note { margin: 8px 0 0; font-size: 13px; color: var(--ink-2); }
+  .banner { border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
+  .banner.err { background: var(--red-wash); color: var(--red); }
+  .banner.ok { background: var(--green-wash); color: var(--green); }
+  .banner.note { background: var(--amber-wash); color: var(--amber); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (min-width: 761px) { #previewCol { position: sticky; top: 16px; align-self: start; } }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+  .blocks { margin: 20px 0 4px; }
+  .blocks p { margin: 0 0 8px; font-size: 13px; color: var(--ink-2); }
+  .blocks p b { color: var(--ink); font-weight: 500; }
+  .palette { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; background: var(--paper); border-radius: 10px; }
+  .field { display: inline-block; font: 500 13px/20px Roboto, sans-serif; padding: 0 8px; margin: 0 1px; border-radius: 10px; background: #c2410c; color: #fff; border: 1px solid #9a3412; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .18); vertical-align: 1px; white-space: nowrap; user-select: all; cursor: default; }
+  button.field { height: auto; padding: 3px 12px 4px 10px; border-radius: 14px; cursor: grab; background: #c2410c; border-color: #9a3412; }
+  button.field:hover { background: #a3360a; }
+  button.field:active { cursor: grabbing; }
+  button.field::before { content: "+"; margin-right: 6px; opacity: .85; }
+  .editor { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; transition: border-color .15s ease-out; }
+  .editor:hover { border-color: #b6c0ce; }
+  .editor:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .editor.multi { min-height: 150px; }
+  #ed-signoff { min-height: 88px; }
+  .editor:empty::before { content: attr(data-placeholder); color: var(--ink-3); }
+  .warn-text p { margin: 8px 0 0; font-size: 13px; color: var(--amber); }
+  .savebar { justify-content: space-between; margin-top: 8px; }
+  .saved { font-size: 13px; color: var(--ink-2); }
+  button.link { height: auto; padding: 4px 0; background: none; border: 0; color: var(--ink-2); font-weight: 400; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+  button.link:hover { background: none; color: var(--ink); }
+  #previewCol .row { margin-bottom: 12px; }
+  #previewCol .row select { margin: 0; height: 36px; }
+  .preview { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
+  .preview .meta { padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
+  .preview .meta b { color: var(--ink); font-weight: 500; }
+  .preview iframe { width: 100%; height: 560px; border: 0; display: block; }
+  select { font: inherit; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; width: 100%; margin-bottom: 10px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 8px); background: var(--ink); color: #fff; padding: 12px 16px; border-radius: 10px; font-size: 14px; box-shadow: 0 8px 24px rgba(15, 23, 42, .18); opacity: 0; transition: opacity .2s ease-out, transform .2s ease-out; pointer-events: none; max-width: min(90vw, 480px); }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .busy button, .busy input, .busy textarea, .busy select { pointer-events: none; }
+  .empty { margin: 0; color: var(--ink-2); }
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <header>
+    <img src="https://kscu.org/kscu_logo.svg" alt="KSCU" height="28">
+    <span class="rule" aria-hidden="true"></span>
+    <h1>Web Director</h1>
+    <button class="info" id="infoBtn" type="button" aria-expanded="false" aria-controls="help" aria-label="How to use this page" title="How to use this page" onclick="toggleHelp()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><path d="M12 11v5.5"/><path d="M12 7.6v.1" stroke-width="2.4"/></svg>
+    </button>
+  </header>
+
+  <section id="help" hidden>
+    <h2>How to use this page</h2>
+    <p class="hint">This page puts the DJ schedule on kscu.org and emails the DJs. You only need it at the start of each quarter, and when something goes wrong.</p>
+    <ol>
+      <li><b>Connect the schedule.</b> The Programming Director (PD) gives you a Google Sheet link. Paste it in step 1 and click Connect. This page only reads the sheet and never changes it.</li>
+      <li><b>Check what it found.</b> Step 2 lists anything wrong. Most small mistakes are fixed for you. Anything red has to be fixed in the sheet by the PD before kscu.org updates.</li>
+      <li><b>Let it run.</b> Every 10 minutes it looks at the sheet again, and if the PD changed something, kscu.org updates by itself. You can also click Update kscu.org now.</li>
+      <li><b>Email the DJs.</b> In step 3, set the first week of shows, check the preview, send yourself a test, then send to everyone.</li>
+    </ol>
+    <dl>
+      <dt>Problems (red)</dt><dd>Stop kscu.org from updating, for example two different shows in the same slot. The old schedule stays up until they're fixed.</dd>
+      <dt>Warnings (yellow)</dt><dd>Worth fixing, but nothing is blocked, for example a show with no email for its recordings.</dd>
+      <dt>Fixed automatically</dt><dd>Small mistakes this page fixed for you, like a wrong dash in a time. Tell the PD if a fix looks wrong.</dd>
+      <dt>Pause updates</dt><dd>Stops changes on the sheet from reaching kscu.org until you resume. Useful while the PD is mid-edit.</dd>
+      <dt>Something broke</dt><dd>You get an email, and a red note shows up here saying what happened and what to do.</dd>
+    </dl>
+    <p class="hint">Leaving the role? Follow "Handing over" in the <a href="https://github.com/GrantSwanson117/kscu-web-server/blob/main/webdirector-tool/README.md" target="_blank" rel="noopener">setup guide</a>, so the schedule keeps updating after your account closes.</p>
+    <button class="quiet" type="button" onclick="toggleHelp(false)">Got it</button>
+  </section>
+
+  <div id="setup"></div>
+
+  <section id="s1">
+    <div class="step"><b>1</b><h2>Connect this quarter's schedule</h2></div>
+    <div id="sheetBox"></div>
+  </section>
+
+  <section id="s2">
+    <div class="step"><b>2</b><h2>Put it on kscu.org</h2></div>
+    <div id="syncBox"></div>
+  </section>
+
+  <section id="s3">
+    <div class="step"><b>3</b><h2>Email the DJs their show</h2></div>
+    <div id="emailBox"></div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+let state = null, report = null, emails = null;
+const $ = id => document.getElementById(id);
+const escHtml = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function done(btn) { document.body.classList.remove('busy'); if (btn) btn.removeAttribute('aria-busy'); }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 4200); }
+
+function call(fn, ...args) {
+  const btn = document.activeElement && document.activeElement.tagName === 'BUTTON' ? document.activeElement : null;
+  if (btn) btn.setAttribute('aria-busy', 'true');
+  document.body.classList.add('busy');
+  return new Promise((resolve, reject) => {
+    google.script.run
+      .withSuccessHandler(v => { done(btn); resolve(v); })
+      .withFailureHandler(e => { done(btn); toast(e.message || String(e)); reject(e); })[fn](...args);
+  });
+}
+
+function ago(iso) {
+  if (!iso) return 'never';
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (m < 1) return 'just now'; if (m < 60) return m + ' min ago';
+  const h = Math.round(m / 60); if (h < 24) return h + ' h ago';
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function markSteps() {
+  const ls = state.lastSync;
+  document.querySelector('#s1 .step').classList.toggle('done', !!(state.sheet && !state.sheet.error));
+  document.querySelector('#s2 .step').classList.toggle('done', !!(ls && (ls.published || ls.unchanged) && !ls.errors));
+  document.querySelector('#s3 .step').classList.toggle('done', !!state.emailsSentAt);
+}
+
+function toggleHelp(open) {
+  const help = $('help'), btn = $('infoBtn');
+  const show = open === undefined ? help.hidden : open;
+  help.hidden = !show;
+  btn.setAttribute('aria-expanded', String(show));
+  try { localStorage.setItem('kscuHelpSeen', '1'); } catch (e) {}
+}
+
+function render() {
+  $('setup').innerHTML = state.keySet ? '' :
+    '<div class="banner note"><b>Almost ready.</b> This page needs its secret key before it can talk to kscu.org. ' +
+    'Follow "The secret key" in the <a href="https://github.com/GrantSwanson117/kscu-web-server/blob/main/webdirector-tool/README.md" target="_blank" rel="noopener">setup guide</a>. It takes about 5 minutes, once.</div>';
+
+  // 1. sheet
+  if (state.sheet && !state.sheet.error) {
+    $('sheetBox').innerHTML =
+      '<div class="sheet"><div class="grow"><a href="' + escHtml(state.sheet.url) + '" target="_blank">' + escHtml(state.sheet.name) + '</a><br><small>Reading the "' + escHtml(state.sheet.tab) + '" tab. This page never changes the sheet.</small></div>' +
+      '<button class="quiet" onclick="changeSheet()">Use a different sheet</button></div>';
+  } else {
+    $('sheetBox').innerHTML =
+      (state.sheet && state.sheet.error ? '<div class="banner err">' + escHtml(state.sheet.error) + '</div>' : '') +
+      '<p class="hint">Paste the link to the schedule sheet the Programming Director shared with you. No need to make a copy: this page only reads it.</p>' +
+      '<label for="sheetUrl">Schedule sheet link</label>' +
+      '<div class="row"><input type="text" id="sheetUrl" class="grow" placeholder="https://docs.google.com/spreadsheets/d/..." onkeydown="if (event.key === \'Enter\') connect()"><button onclick="connect()">Connect</button></div>';
+  }
+  renderSync();
+  renderEmail();
+}
+
+function renderSync() {
+  markSteps();
+  if (!state.sheet || state.sheet.error) { $('syncBox').innerHTML = '<p class="empty">After step 1, this checks the sheet, fixes small mistakes, and shows what kscu.org will list.</p>'; return; }
+  const ls = state.lastSync;
+  const bad = ls && ls.errors;
+  const dotClass = state.paused ? 'paused' : (bad || state.lastFailure || !state.autoSyncOn) ? 'bad' : '';
+  const line = state.paused ? 'Paused. Changes to the sheet won\'t reach kscu.org until you resume.'
+    : bad ? 'Waiting for the sheet to be fixed. kscu.org keeps the last good schedule.'
+    : 'On. Changes to the sheet reach kscu.org within 10 minutes.';
+  // problems with the automatic updates themselves
+  let alerts = '';
+  if (!state.paused && !state.autoSyncOn) {
+    alerts += '<div class="banner err">Automatic updates are off: their 10-minute timer was removed. Click Resume updates to turn them back on.</div>';
+  } else if (!state.paused && state.lastRun && Date.now() - new Date(state.lastRun) > 40 * 60000) {
+    alerts += '<div class="banner err">Automatic updates haven\'t run since ' + escHtml(ago(state.lastRun)) +
+      '. In the Apps Script editor, open Executions (the list icon on the left) to see the error, then click Resume updates.</div>';
+  }
+  if (state.lastFailure) alerts += '<div class="banner err">The last automatic update failed: ' + escHtml(state.lastFailure) + '</div>';
+  const live = state.live;
+  const liveLine = !live ? '' : live.error
+    ? '<p class="hint" style="margin:-8px 0 16px">Couldn\'t reach the station server (' + escHtml(live.error) + ').</p>'
+    : live.published_at ? '<p class="hint" style="margin:-8px 0 16px">kscu.org shows <span class="num">' + escHtml(live.shows || 0) + '</span> show slots from ' +
+      escHtml(/colab/i.test(live.source || '') ? 'the last Colab upload' : (live.source || 'an earlier upload')) + ', updated ' + escHtml(ago(live.published_at)) + '.</p>' : '';
+  let html = alerts +
+    '<div class="status"><span class="dot ' + dotClass + '"></span><span>' + line + '</span>' +
+    '<span class="mono">' + (ls ? (ls.published ? 'last update ' : 'last check ') + ago(ls.at) : 'not sent yet') + '</span></div>' +
+    liveLine +
+    '<div class="row" style="margin-bottom:16px">' +
+      '<button class="quiet" onclick="check()">Check the sheet</button>' +
+      '<button onclick="publish()"' + (report && report.errors.length ? ' disabled title="The red problems need fixing in the sheet first"' : '') + '>Update kscu.org now</button>' +
+      '<button class="quiet" onclick="pause(' + !state.paused + ')">' + (state.paused ? 'Resume updates' : 'Pause updates') + '</button>' +
+    '</div>';
+  if (report) html += reportHtml(report);
+  $('syncBox').innerHTML = html;
+}
+
+function reportHtml(r) {
+  const n = (x, w) => x + ' ' + w + (x === 1 ? '' : 's');
+  let h = '';
+  if (r.published) h += '<div class="banner ok">Done. kscu.org now shows ' + n(r.shows, 'show slot') + ' from this sheet.</div>';
+  else if (r.errors.length) h += '<div class="banner err">kscu.org wasn\'t updated: ' + n(r.errors.length, 'problem') + ' in the sheet. Send the list below to the Programming Director.</div>';
+  else if (r.unchanged) h += '<div class="banner ok">kscu.org already matches the sheet. Nothing to do.</div>';
+  else h += '<div class="banner ok">The sheet looks good. Click Update kscu.org now, or wait up to 10 minutes.</div>';
+  h += '<div class="tally">' +
+    '<span class="chip ' + (r.errors.length ? 'err' : 'ok') + '">' + n(r.errors.length, 'problem') + '</span>' +
+    '<span class="chip ' + (r.warnings.length ? 'warn' : '') + '">' + n(r.warnings.length, 'warning') + '</span>' +
+    '<span class="chip">' + n(r.shows, 'show slot') + ', ' + n(r.hosts, 'DJ') + '</span>' +
+    ((r.fixed || []).length ? '<span class="chip ok">' + r.fixed.length + ' fixed automatically</span>' : '') +
+    (r.skipped.length ? '<span class="chip">' + r.skipped.length + ' left off</span>' : '') + '</div>';
+  const list = (cls, title, items, open, note) => items.length ?
+    '<details class="' + cls + '"' + (open ? ' open' : '') + '><summary>' + title + '</summary>' + (note ? '<p class="note">' + note + '</p>' : '') +
+    '<ul>' + items.map(i => '<li>' + escHtml(i) + '</li>').join('') + '</ul></details>' : '';
+  h += list('err', 'Needs fixing in the sheet', r.errors, true, 'kscu.org won\'t update until these are fixed. The current schedule stays up meanwhile.');
+  h += list('warn', 'Good to fix (doesn\'t block anything)', r.warnings, !r.errors.length);
+  h += list('fix', 'Fixed automatically', r.fixed || [], false,
+    'kscu.org and the emails use these fixes. The sheet itself isn\'t changed, so tell the Programming Director if one looks wrong.');
+  h += list('', 'Left off kscu.org on purpose', r.skipped, false);
+  return h;
+}
+
+// ---------- 3. emails: an editor where fields like {show} are orange blocks ----------
+const FIELDS = [
+  ['first_names', 'DJ first names', 'Jordan & Sam'],
+  ['show', 'show name', 'The Night Shift'],
+  ['day', 'show day', 'Monday'],
+  ['time', 'show time', '12:00–1:00 PM'],
+  ['first_show', 'first show date', 'Monday, January 4'],
+  ['me_name', 'your name', 'the name you typed above'],
+];
+const FIELD = Object.fromEntries(FIELDS.map(f => [f[0], f]));
+// {Show}, {show name} and {Show Name} all mean {show}, so a typed guess still works.
+const norm = t => String(t).trim().toLowerCase().replace(/[\s-]+/g, '_');
+const ALIAS = {};
+FIELDS.forEach(f => { ALIAS[f[0]] = f[0]; ALIAS[norm(f[1])] = f[0]; });
+Object.assign(ALIAS, { dj_names: 'first_names', names: 'first_names', first_name: 'first_names', name: 'first_names', title: 'show', show_title: 'show', show_name: 'show', timeslot: 'time', my_name: 'me_name', first_week: 'first_show' });
+const fieldFor = inner => ALIAS[norm(inner)] || null;
+const FIELD_RE = /\{([^{}\n]{1,30})\}/g;
+let lastEditor = null, lastRange = null, saveTimer = null, saveSeq = 0, autoPreviewed = false;
+
+function fieldHtml(k) {
+  const f = FIELD[k];
+  return '<span class="field" contenteditable="false" data-field="' + k + '" title="Changes for each show, for example: ' + escHtml(f[2]) + '">' + escHtml(f[1]) + '</span>';
+}
+
+function toEditorHtml(text) {
+  text = String(text || '');
+  return text.split(/(\{[^{}\n]{1,30}\})/).map(part => {
+    const m = part.match(/^\{(.+)\}$/);
+    return m && fieldFor(m[1]) ? fieldHtml(fieldFor(m[1])) : escHtml(part).replace(/\n/g, '<br>');
+  }).join('') + (text.endsWith('\n') ? '<br>' : '');
+}
+
+// Reads an editor back into plain text with {fields}, which is what gets saved and sent.
+function fromEditor(el) {
+  let out = '';
+  (function walk(n) {
+    n.childNodes.forEach(c => {
+      if (c.nodeType === 3) out += c.nodeValue;
+      else if (c.dataset && c.dataset.field) out += '{' + c.dataset.field + '}';
+      else if (c.nodeName === 'BR') out += '\n';
+      else { if (/^(DIV|P)$/.test(c.nodeName) && out && !out.endsWith('\n')) out += '\n'; walk(c); }
+    });
+  })(el);
+  return out.replace(/\u00a0/g, ' ').replace(/\n$/, '');
+}
+
+// Typing or pasting {show} turns it into a block, keeping the cursor just after it.
+function upgradeFields(el) {
+  let after = null;
+  for (;;) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let t, hit = null;
+    while ((t = walker.nextNode()) && !hit) {
+      for (const m of t.nodeValue.matchAll(FIELD_RE)) if (fieldFor(m[1])) { hit = [t, m]; break; }
+    }
+    if (!hit) break;
+    const mid = hit[0].splitText(hit[1].index);
+    after = mid.splitText(hit[1][0].length);
+    const tmp = document.createElement('span'); tmp.innerHTML = fieldHtml(fieldFor(hit[1][1]));
+    mid.replaceWith(tmp.firstChild);
+  }
+  if (after) { const r = document.createRange(); r.setStart(after, 0); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+}
+
+function editorHtml(id, label, text, multi, placeholder) {
+  return '<label id="lb-' + id + '">' + label + '</label>' +
+    '<div class="editor' + (multi ? ' multi' : ' one') + '" id="ed-' + id + '" contenteditable="true" role="textbox" spellcheck="true"' +
+    (multi ? ' aria-multiline="true"' : '') + ' aria-labelledby="lb-' + id + '" data-placeholder="' + escHtml(placeholder) + '">' + toEditorHtml(text) + '</div>';
+}
+
+function wireEditor(el) {
+  const multi = el.classList.contains('multi');
+  el.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); if (multi) document.execCommand('insertLineBreak'); }
+  });
+  el.addEventListener('paste', e => {
+    e.preventDefault();
+    let text = e.clipboardData.getData('text/plain');
+    if (!multi) text = text.replace(/\s*\n\s*/g, ' ');
+    document.execCommand('insertText', false, text);
+  });
+  const copy = (e, cut) => {
+    const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return;
+    const box = document.createElement('div'); box.appendChild(s.getRangeAt(0).cloneContents());
+    e.clipboardData.setData('text/plain', fromEditor(box)); e.preventDefault();
+    if (cut) document.execCommand('delete');
+  };
+  // Dropping a block puts it where the mouse lets go.
+  el.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('text/plain')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  el.addEventListener('drop', e => {
+    const text = e.dataTransfer.getData('text/plain');
+    if (!text) return;
+    e.preventDefault();
+    let r = null;
+    if (document.caretRangeFromPoint) r = document.caretRangeFromPoint(e.clientX, e.clientY);
+    else if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(e.clientX, e.clientY); if (p) { r = document.createRange(); r.setStart(p.offsetNode, p.offset); } }
+    el.focus();
+    const s = getSelection(); s.removeAllRanges();
+    if (r && el.contains(r.startContainer)) { r.collapse(true); s.addRange(r); }
+    else { const end = document.createRange(); end.selectNodeContents(el); end.collapse(false); s.addRange(end); }
+    document.execCommand('insertText', false, multi ? text : text.replace(/\s*\n\s*/g, ' '));
+  });
+  el.addEventListener('copy', e => copy(e, false));
+  el.addEventListener('cut', e => copy(e, true));
+  el.addEventListener('input', () => { upgradeFields(el); if (!el.textContent && !el.querySelector('.field')) el.innerHTML = ''; checkFields(); scheduleSave(); });
+}
+
+document.addEventListener('selectionchange', () => {
+  const s = getSelection(); if (!s.rangeCount) return;
+  const r = s.getRangeAt(0), n = r.startContainer;
+  const ed = (n.nodeType === 1 ? n : n.parentElement) && (n.nodeType === 1 ? n : n.parentElement).closest('.editor');
+  if (ed) { lastEditor = ed; lastRange = r.cloneRange(); }
+});
+
+function addField(k) {
+  const ed = lastEditor && document.body.contains(lastEditor) ? lastEditor : $('ed-message');
+  ed.focus();
+  const s = getSelection(); s.removeAllRanges();
+  if (lastRange && ed.contains(lastRange.startContainer)) s.addRange(lastRange);
+  else { const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); s.addRange(r); }
+  document.execCommand('insertText', false, '{' + k + '}');
+}
+
+function dragField(e, k) { e.dataTransfer.setData('text/plain', '{' + k + '}'); e.dataTransfer.effectAllowed = 'copy'; }
+
+function checkFields() {
+  const all = ['subject', 'message', 'signoff'].map(k => fromEditor($('ed-' + k))).join(' ');
+  const unknown = [...new Set((all.match(/\{[^{}\s]*\}/g) || []).filter(x => !FIELD[x.slice(1, -1)]))];
+  const notes = [];
+  if (unknown.length) notes.push('DJs would see ' + unknown.map(escHtml).join(', ') + ' exactly as typed, since ' + (unknown.length > 1 ? 'they aren\'t' : 'it isn\'t') + ' one of the orange blocks. Use a block from the list instead.');
+  if (!fromEditor($('ed-subject')).trim()) notes.push('The subject is empty.');
+  $('fieldWarn').innerHTML = notes.map(n => '<p>' + n + '</p>').join('');
+}
+
+function setSaved(text) { const el = $('saved'); if (el) el.textContent = text; }
+
+// Saves a moment after you stop typing, and redraws the preview with the new words.
+function scheduleSave() {
+  setSaved('Saving…');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const seq = ++saveSeq, settings = emailSettings();
+    const done = () => { if (seq === saveSeq) setSaved('Saved'); };
+    const fail = e => { if (seq === saveSeq) setSaved('Not saved: ' + (e.message || e)); };
+    if (emails && $('pick')) quiet('previewOne', Number($('pick').value), settings).then(p => { if (seq === saveSeq) showPreview(p); done(); }, fail);
+    else quiet('saveEmailSettings', settings).then(done, fail);
+  }, 700);
+}
+
+function quiet(fn, ...args) {
+  return new Promise((resolve, reject) => google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args));
+}
+
+function renderEmail() {
+  markSteps();
+  if (!state.sheet || state.sheet.error) { $('emailBox').innerHTML = '<p class="empty">After step 1, write one welcome email here. Each show gets its own copy with its name, time and DJs filled in.</p>'; return; }
+  const s = state.email;
+  $('emailBox').innerHTML =
+    (state.emailsSentAt ? '<div class="banner ok">Sent on ' + escHtml(state.emailsSentAt) + '.</div>' : '') +
+    '<div class="cols"><div>' +
+      '<label for="firstWeek">First week of shows (pick any day that week)</label><input type="date" id="firstWeek" value="' + escHtml(s.firstWeek) + '" onchange="scheduleSave()">' +
+      '<label for="myName">Your name, for the sign-off</label><input type="text" id="myName" value="' + escHtml(s.myName) + '" placeholder="First Last" oninput="scheduleSave()">' +
+      '<div class="blocks" role="group" aria-labelledby="blocksLabel">' +
+        '<p id="blocksLabel"><b>Orange blocks</b> change for each show. Click one to add it where you\'re typing, or drag it into the email. Delete one like any word.</p>' +
+        '<div class="palette">' + FIELDS.map(f => '<button type="button" class="field" draggable="true" data-field="' + f[0] + '" title="For example: ' + escHtml(f[2]) + '" onmousedown="event.preventDefault()" ondragstart="dragField(event,\'' + f[0] + '\')" onclick="addField(\'' + f[0] + '\')">' + escHtml(f[1]) + '</button>').join('') + '</div>' +
+      '</div>' +
+      editorHtml('subject', 'Subject', s.subject, false, 'Type a subject') +
+      editorHtml('message', 'Message', s.message, true, 'Type the message') +
+      editorHtml('signoff', 'Sign-off', s.signoff, true, 'See you on the air,') +
+      '<div class="warn-text" id="fieldWarn" aria-live="polite"></div>' +
+      '<div class="row savebar"><span class="saved" id="saved" aria-live="polite">Saved</span>' +
+      '<button type="button" class="link" onclick="resetText()">Put back the original wording</button></div>' +
+    '</div><div id="previewCol"><p class="empty">The preview shows here, one show at a time, and follows your edits.</p>' +
+      '<button class="quiet" onclick="previewAll()">Show preview</button></div></div>';
+  ['subject', 'message', 'signoff'].forEach(k => wireEditor($('ed-' + k)));
+  checkFields();
+  if (emails) renderPreview();
+  else if (!autoPreviewed && state.keySet) { autoPreviewed = true; quiet('previewEmails', emailSettings()).then(e => { emails = e; renderPreview(); }, () => {}); }
+}
+
+function renderPreview() {
+  const e = emails;
+  if (!e.first) { $('previewCol').innerHTML = '<p class="empty">No shows with a host email yet, so there\'s nothing to preview.</p>'; return; }
+  $('previewCol').innerHTML =
+    '<label for="pick">Preview for</label>' +
+    '<div class="row"><select id="pick" class="grow" onchange="pickShow()">' + e.list.map(x => '<option value="' + x.i + '">' + escHtml(x.label) + '</option>').join('') + '</select>' +
+    '<button class="quiet" onclick="previewAll()" title="Read the sheet again">Refresh</button></div>' +
+    '<div class="preview"><div class="meta">To <b id="pvTo"></b><br>Subject <b id="pvSubject"></b></div><iframe id="pvFrame" title="Email preview" sandbox="allow-popups"></iframe></div>' +
+    '<p class="hint" style="margin:12px 0 8px;font-size:13px">Send yourself a test first. Nothing goes to DJs until you click the dark button.</p>' +
+    '<div class="row"><button class="quiet" onclick="test()">Send me a test</button>' +
+    '<button onclick="sendAll()">Send to all ' + e.count + ' shows (' + e.people + ' DJs)</button></div>';
+  showPreview(e.first);
+}
+
+function showPreview(p) {
+  if (!p || !$('pvFrame')) return;
+  $('pvTo').textContent = p.to.join(', ');
+  $('pvSubject').textContent = p.subject;
+  $('pvFrame').srcdoc = '<!doctype html><meta charset="utf-8"><body style="margin:0">' + p.html;
+}
+
+function emailSettings() {
+  return { firstWeek: $('firstWeek').value, myName: $('myName').value,
+    subject: fromEditor($('ed-subject')), message: fromEditor($('ed-message')), signoff: fromEditor($('ed-signoff')) };
+}
+
+async function resetText() {
+  if (!confirm('Put the subject, message and sign-off back to the original wording? Your edits to them will be lost.')) return;
+  state.email = await call('resetEmailText');
+  const pick = $('pick') ? $('pick').value : null;
+  renderEmail();
+  if (pick !== null && $('pick')) { $('pick').value = pick; pickShow(); }
+  toast('Back to the original wording.');
+}
+
+async function connect() { const r = await call('connectSheet', $('sheetUrl').value); state = r.state; report = r.report; render(); toast('Connected. Here\'s what the check found.'); }
+async function changeSheet() { if (!confirm('Stop using this sheet? kscu.org keeps its current schedule until you connect another, and automatic updates stop.')) return; state = await call('disconnectSheet'); report = null; emails = null; render(); }
+async function check() { report = await call('checkNow'); renderSync(); }
+async function publish() { report = await call('publishNow'); state = await call('getState'); renderSync(); }
+async function pause(p) { state = await call('setPaused', p); renderSync(); toast(p ? 'Paused. kscu.org keeps its current schedule.' : 'Updates are on again.'); }
+async function previewAll() { emails = await call('previewEmails', emailSettings()); renderPreview(); }
+async function pickShow() { showPreview(await call('previewOne', Number($('pick').value), emailSettings())); }
+async function test() { await call('saveEmailSettings', emailSettings()); toast(await call('sendTest', Number($('pick').value))); }
+async function sendAll() {
+  if (!$('firstWeek').value && !confirm('No start week is set, so the emails won\'t say when the first show is. Send anyway?')) return;
+  if (!confirm('Send ' + emails.count + ' emails to ' + emails.people + ' DJs now?')) return;
+  await call('saveEmailSettings', emailSettings());
+  let msg;
+  try { msg = await call('sendAll', emails.count, false); }
+  catch (e) { if (/already went out/.test(e.message) && confirm(e.message + '\n\nSend again?')) msg = await call('sendAll', emails.count, true); else return; }
+  toast(msg); state = await call('getState'); renderEmail();
+}
+
+call('getState').then(s => {
+  state = s; render();
+  let seen = false; try { seen = !!localStorage.getItem('kscuHelpSeen'); } catch (e) {}
+  if (!s.sheet && !seen) toggleHelp(true); // first visit: open the how-to
+  if (s.sheet && !s.sheet.error && s.keySet) check();
+});
+</script>
+</body>
+</html>

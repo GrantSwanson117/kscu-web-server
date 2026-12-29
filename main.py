@@ -1,6 +1,6 @@
 import os, httpx, json, asyncio, logging, gc
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse
 from datetime import datetime
 from sse_starlette.sse import EventSourceResponse
@@ -12,6 +12,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 from prometheus_client import Counter, Gauge, Histogram, Summary
 from showRecorder import ShowRecorder
 from playLog import PlayLog
+import scheduleSync
 
 load_dotenv()
 
@@ -28,7 +29,7 @@ class GlobalState:
 state = GlobalState()
 
 #Database service instantiation
-db = QueryService('schedule.db')
+db = QueryService(scheduleSync.prepareLiveDB())  # data/schedule.db, kept across rebuilds
 db.dbFormat()
 eventManager = SSEEventManager()
 
@@ -61,6 +62,7 @@ async def lifespan(app: FastAPI):
         playTask.cancel()
 
 app = FastAPI(lifespan = lifespan)
+app.include_router(scheduleSync.router)  # POST /schedule/sync, for the Web Director tool
 
 Instrumentator().instrument(app).expose(app)
 
@@ -270,6 +272,9 @@ async def streamEvents(request: Request):
     return EventSourceResponse(streamGenerator(queue))
 
 @app.post("/emit")
-async def newEvent(event: EventModel):
+async def newEvent(event: EventModel, authorization: str | None = Header(None)):
+    # pushes a message to everyone with kscu.org open, so only callers holding EMIT_KEY
+    # may use it (switched off while EMIT_KEY isn't set; the server's own updates don't go through here)
+    scheduleSync.requireKey(authorization, "EMIT_KEY")
     await eventManager.emit(event)
     return {"message": f"Event '{event.type}' sent to {len(eventManager.subscribers)} listeners"}

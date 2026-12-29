@@ -126,10 +126,13 @@ class QueryService:
         for show in showList[1:]:
             if show["show_title"] != firstShow["show_title"]:
                 raise ValueError("SYSTEM: Show scheduling error: Multiple shows in the same timeslot.")
-            elif show["dj_name"] != firstShow["dj_name"]:
-                djList.append(show["dj_name"])
+            # cohosts can share a DJ name (a duo billed as one act), so tell hosts apart by
+            # email: each one still gets the recording, and the DJ name is only shown once
+            if (show["email"] or "").lower() not in [(e or "").lower() for e in emailList]:
                 emailList.append(show["email"])
                 nameList.append(show["name"])
+            if show["dj_name"] not in djList:
+                djList.append(show["dj_name"])
         
         firstShow["dj_name"] = self.grammaticalJoin(djList)
         firstShow["name"] = nameList
