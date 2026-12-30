@@ -318,17 +318,40 @@ function autoSync() {
 
 // ---------- 3. DJ emails ----------
 
+// The words are yours to change on the page; the look (letterhead, colours, type, the show card,
+// the two section headings and the sign-off) is fixed here. Text may use **bold**, and the two
+// lists are one bullet per line. {fields} are filled in for each show.
 const EMAIL_DEFAULTS = {
   myName: '',
-  subject: 'Your KSCU show this quarter: {show}',
+  role: 'Web Director',
+  sigEmail: '',
+  phone: '',
   firstWeek: '',
-  message: 'Hi {first_names},\n\nWelcome to KSCU this quarter! Here\'s your show. Please check the day and time, and reply to this email if anything looks wrong.\n\nA few reminders:\n- Arrive 5 minutes early so the handover is smooth.\n- If you can\'t make a show, find a fill-in and let us know ahead of time.\n- Every show is recorded, and the recording is emailed to you afterward. Download it within 7 days.',
-  signoff: 'See you on the air,\n{me_name}\nKSCU 103.3 FM, Web Director',
+  weeks: '10',
+  subject: 'Your KSCU show: {show}, {day}s {time}',
+  preheader: 'You\'re on the {quarter} schedule. Here\'s your time and what happens before your first show.',
+  intro: 'Hi {first_names},\n\nCongratulations, you made the {quarter} schedule! We can\'t wait to hear you on 103.3.\n\nHere\'s your show:',
+  firstShow: [
+    'You\'ll do a **training session in the studio** before you go on air. Someone from the station walks you through the board, the mics and logging your playlist, and it\'s a lot more fun than it sounds. We\'ll email you to set up a time.',
+    'Watch your inbox over the next week for **studio card access**. If you weren\'t a DJ last quarter, your card has to be set up again.',
+    'New DJs sign the **Volunteer Agreement** at training, so there\'s nothing to do ahead of time.',
+    'Please **make every show in your first three weeks**. There\'s a waitlist of people hoping for a slot, so those early shows count.',
+  ].join('\n'),
+  reminders: [
+    'Try to get to the studio **about five minutes early** so the handover from the show before yours goes smoothly.',
+    'If you can\'t make it one week, **find someone to fill in** and give us a heads-up before the show.',
+    'We record every show and email you the file afterward. It\'s only up for **7 days**, so download it if you want to keep it.',
+  ].join('\n'),
+  closing: 'Honestly, the station only works because DJs like you show up every week, so thank you for being part of it. If your time slot doesn\'t work or anything here looks off, just reply to this email and we\'ll figure it out.',
 };
+const EMAIL_TEXT_KEYS = ['subject', 'preheader', 'intro', 'firstShow', 'reminders', 'closing'];
 
 function getEmailSettings() {
   const saved = JSON.parse(PROPS.getProperty('EMAIL_SETTINGS') || '{}');
-  return Object.assign({}, EMAIL_DEFAULTS, saved);
+  const s = {};
+  // settings saved by the old one-box email (message, signoff) are left behind
+  Object.keys(EMAIL_DEFAULTS).forEach(k => { s[k] = saved[k] !== undefined ? saved[k] : EMAIL_DEFAULTS[k]; });
+  return s;
 }
 
 function saveEmailSettings(settings) {
@@ -338,9 +361,11 @@ function saveEmailSettings(settings) {
   return getEmailSettings();
 }
 
-/** Puts the subject, message and sign-off back to the original wording. Keeps the name and week. */
+/** Puts the words back to the original wording. Keeps the dates and the signature. */
 function resetEmailText() {
-  return saveEmailSettings({ subject: EMAIL_DEFAULTS.subject, message: EMAIL_DEFAULTS.message, signoff: EMAIL_DEFAULTS.signoff });
+  const back = {};
+  EMAIL_TEXT_KEYS.forEach(k => { back[k] = EMAIL_DEFAULTS[k]; });
+  return saveEmailSettings(back);
 }
 
 /**
@@ -411,8 +436,21 @@ function firstShowDate(day, firstWeek) {
   return days[d.getUTCDay()] + ', ' + months[d.getUTCMonth()] + ' ' + d.getUTCDate();
 }
 
+/** "Winter 2027" from the first week of shows (SCU's quarters start in Jan, late Mar, Jun and Sep). */
+function quarterName(firstWeek) {
+  const m = String(firstWeek || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  const mo = +m[2];
+  return (mo <= 2 ? 'Winter' : mo <= 5 ? 'Spring' : mo <= 8 ? 'Summer' : 'Fall') + ' ' + m[1];
+}
+
+function weeksOf(settings) {
+  const n = parseInt(settings.weeks, 10);
+  return n >= 1 && n <= 12 ? n : 10;
+}
+
 function esc(s) {
-  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function fill(text, show, settings) {
@@ -423,39 +461,188 @@ function fill(text, show, settings) {
     day: show.day,
     time: prettySlot(show.timeslot),
     first_show: firstShowDate(show.day, settings.firstWeek) || 'the first week of the quarter',
+    quarter: quarterName(settings.firstWeek) || 'KSCU',
     me_name: settings.myName || Session.getActiveUser().getEmail().split('@')[0],
   };
   return String(text).replace(/\{(\w+)\}/g, (m, k) => vars[k] !== undefined ? vars[k] : m);
 }
 
-function emailHtml(show, settings) {
-  const first = firstShowDate(show.day, settings.firstWeek);
-  const djs = show.hosts.map(h => esc(h.dj || h.name) + (h.dj && h.name && h.dj !== h.name ? ' <span style="color:#94a3b8">(' + esc(h.name) + ')</span>' : '')).join('<br>');
-  const para = t => esc(t).split(/\n\n+/).map(p => '<p style="margin:0 0 14px">' + p.replace(/\n/g, '<br>') + '</p>').join('');
-  return '' +
-    '<div style="background:#eef1f5;padding:24px 12px;font-family:Roboto,Helvetica,Arial,sans-serif;color:#0f172a">' +
-    '<div style="max-width:560px;margin:0 auto">' +
-    '<img src="https://kscu.org/station-kit/kscu-logo-2000-transparent.png" width="96" height="43" alt="KSCU 103.3 FM" style="display:block;margin:0 0 16px 4px;border:0">' +
-    // the show card
-    '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#0f172a;border-radius:16px;overflow:hidden">' +
-    '<tr><td style="padding:24px 24px 4px;font-family:\'Roboto Condensed\',Roboto,Arial,sans-serif;font-size:30px;line-height:1.15;font-weight:700;color:#f8fafc">' + esc(show.title) + '</td></tr>' +
-    '<tr><td style="padding:0 24px 20px;font-family:\'IBM Plex Mono\',Menlo,monospace;font-size:14px;color:#fda4af">' +
-      show.slots.map(x => esc(x.day) + 's &middot; <span style="white-space:nowrap">' + esc(prettySlot(x.timeslot)) + '</span>').join('<br>') + '</td></tr>' +
-    (show.description ? '<tr><td style="padding:0 24px 20px;font-size:15px;line-height:1.5;color:#cbd5e1">' + esc(show.description) + '</td></tr>' : '') +
-    '<tr><td style="padding:16px 24px 24px;border-top:1px solid #1e293b;font-size:14px;line-height:1.6;color:#f8fafc">' + djs + '</td></tr>' +
-    '</table>' +
-    (first ? '<p style="margin:20px 0 0;font-size:14px;color:#475569">First show <b style="color:#0f172a;font-weight:500">' + esc(first) + ', <span style="white-space:nowrap">' + esc(show.timeslot) + '</span></b></p>' : '') +
-    '<div style="margin-top:20px;font-size:15px;line-height:1.55">' + para(fill(settings.message, show, settings)) + para(fill(settings.signoff, show, settings)) + '</div>' +
-    '<p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #d8dee7;font-size:13px;color:#475569">KSCU 103.3 FM &middot; listen live at <a href="https://kscu.org" style="color:#0f172a">kscu.org</a></p>' +
-    '</div></div>';
+// ---------- the welcome email's design ----------
+
+const FONT = {
+  display: "'Roboto Condensed','Arial Narrow','Helvetica Neue',Arial,sans-serif",
+  body: "Roboto,'Helvetica Neue',Helvetica,Arial,sans-serif",
+  mono: "'IBM Plex Mono',Menlo,Consolas,'Courier New',monospace",
+};
+// kscu.org's own colours
+const C = { paper: '#EDE8E0', cream: '#FFF9EF', ink: '#111827', text: '#1F2937', muted: '#5F5A53', line: '#D9D2C7', brick: '#BF514D' };
+const EMAIL_ASSETS = 'https://kscu.org/station-kit/email/';
+
+/** Escapes the text, then turns **this** into bold. */
+function rich(text) {
+  return esc(text).replace(/\*\*(.+?)\*\*/g, '<b style="font-weight:600;color:' + C.ink + '">$1</b>');
+}
+function paras(text, lead) {
+  return rich(text).split(/\n\s*\n+/).filter(p => p.trim()).map((p, i) => '<p style="margin:0 0 16px;font:400 16px/1.65 ' + FONT.body + ';color:' + C.text +
+    (lead && i === 1 ? ';font-size:19px;line-height:1.5;color:' + C.ink : '') + '">' + p.replace(/\n/g, '<br>') + '</p>').join('');
+}
+function heading(text) {
+  return '<p style="margin:36px 0 12px;font:600 18px/1.3 ' + FONT.body + ';color:' + C.ink + '">' + esc(text) + '</p>';
+}
+/** One bullet per line; a leading "-" or "•" someone typed is dropped. */
+function bulletLines(text) {
+  return String(text || '').split('\n').map(l => l.replace(/^\s*(?:[-*\u2022]\s+)?/, '').trim()).filter(Boolean);
+}
+function bullets(items) {
+  return '<ul style="margin:0 0 8px;padding:0 0 0 20px">' + items.map(r =>
+    '<li style="margin:0 0 10px;font:400 16px/1.6 ' + FONT.body + ';color:' + C.text + '">' + rich(r) + '</li>').join('') + '</ul>';
 }
 
-function emailPlain(show, settings) {
-  const first = firstShowDate(show.day, settings.firstWeek);
-  return [show.title, show.slots.map(x => x.day + 's, ' + prettySlot(x.timeslot)).join('\n'),
-    show.hosts.map(h => h.dj ? h.dj + ' (' + h.name + ')' : h.name).join(', '),
-    show.description, first ? 'First show: ' + first : '', '',
-    fill(settings.message, show, settings), '', fill(settings.signoff, show, settings)].filter(x => x !== undefined).join('\n');
+// ---------- calendar links: a weekly event that starts 5 minutes before the show ----------
+
+const EARLY_MIN = 5;
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+/** "10:00 PM" -> 1320. The sheet writes "7:00-8:00 PM", so a start without AM/PM takes the end's. */
+function clockMinutes(t, meridiem) {
+  const m = String(t).trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!m || !(m[3] || meridiem)) return null;
+  return (+m[1] % 12 + (/pm/i.test(m[3] || meridiem) ? 12 : 0)) * 60 + +m[2];
+}
+/** Start and end of one weekly slot, as wall-clock times in California. */
+function slotTimes(slot, startISO, weeks) {
+  const parts = String(slot.time).split(/\s*[\u2013-]\s*/);
+  const endM = String(parts[1] || '').match(/(AM|PM)\s*$/i);
+  const from = clockMinutes(parts[0], endM && endM[1]), to = clockMinutes(parts[1]);
+  const m = String(startISO || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const dow = WEEKDAYS.indexOf(String(slot.day).toLowerCase());
+  if (from == null || to == null || !m || dow < 0) return null;
+  const first = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  first.setUTCDate(first.getUTCDate() + (dow - first.getUTCDay() + 7) % 7);
+  const at = mins => new Date(first.getTime() + mins * 60000).toISOString().slice(0, 16).replace(/[-:]/g, '') + '00';
+  const last = new Date(first.getTime() + (weeks - 1) * 7 * 86400000);
+  return { start: at(from - EARLY_MIN), end: at(to > from ? to : to + 1440), until: last.toISOString().slice(0, 10).replace(/-/g, '') + 'T235959' };
+}
+/** Google Calendar "add event" link for one slot, repeating weekly through the quarter. */
+function googleCalendarUrl(show, slot, settings) {
+  const t = slotTimes(slot, settings.firstWeek, weeksOf(settings));
+  if (!t) return '';
+  return 'https://calendar.google.com/calendar/render?action=TEMPLATE' +
+    '&text=' + encodeURIComponent(show.title + ' on KSCU 103.3') +
+    '&dates=' + t.start + '/' + t.end + '&ctz=America/Los_Angeles' +
+    '&recur=' + encodeURIComponent('RRULE:FREQ=WEEKLY;UNTIL=' + t.until) +
+    '&location=' + encodeURIComponent('KSCU 103.3 FM studio, Santa Clara University') +
+    '&details=' + encodeURIComponent('Your KSCU show, ' + slot.day + 's ' + slot.time + '. This starts ' + EARLY_MIN +
+      ' minutes early so you have time to get to the studio for the handover.\nhttps://kscu.org/schedule/');
+}
+/** Apple Calendar (and Outlook): a .ics the station server builds from the published schedule. */
+function appleCalendarUrl(show, settings) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(settings.firstWeek || '')) return '';
+  return 'https://kscuapi.org/calendar.ics?show=' + encodeURIComponent(show.title) + '&from=' + settings.firstWeek + '&weeks=' + weeksOf(settings);
+}
+function calendarLinks(show, settings) {
+  const google = show.slots.map(s => [googleCalendarUrl(show, s, settings), 'Add to Google Calendar' + (show.slots.length > 1 ? ' (' + s.day + 's)' : '')]).filter(b => b[0]);
+  const apple = appleCalendarUrl(show, settings);
+  return apple ? google.concat([[apple, 'Add to Apple Calendar']]) : google;
+}
+
+/** The show as the email shows it: days capitalized, times with an en dash. */
+function emailShow(show) {
+  const cap = d => String(d).charAt(0).toUpperCase() + String(d).slice(1).toLowerCase();
+  return { title: show.title, description: show.description, hosts: show.hosts,
+    slots: show.slots.map(x => ({ day: cap(x.day), time: prettySlot(x.timeslot) })) };
+}
+
+/** The show, drawn like a cell on kscu.org/schedule with a brick outline, plus its calendar buttons. */
+function showCard(show, settings) {
+  const cell = 'padding-left:20px;padding-right:20px';
+  const firstShow = firstShowDate(show.slots[0].day, settings.firstWeek);
+  const times = show.slots.map(s => esc(s.day) + 's, ' + esc(s.time)).join('<br>');
+  const hosts = show.hosts.map(h => esc(h.dj || h.name) +
+    (h.dj && h.name && h.dj !== h.name ? ' <span style="color:' + C.muted + '">(' + esc(h.name) + ')</span>' : '')).join('<br>');
+  const btn = b => '<a href="' + esc(b[0]) + '" style="display:inline-block;margin:0 8px 8px 0;padding:10px 16px;background:' + C.ink +
+    ';color:' + C.cream + ';font:500 15px/1.2 ' + FONT.body + ';text-decoration:none">' + esc(b[1]) + '</a>';
+  const links = calendarLinks(show, settings);
+  const footer = (firstShow ? '<div style="font:500 14px/1.5 ' + FONT.mono + ';color:' + C.ink + ';margin-bottom:12px">First show: ' + esc(firstShow) + '</div>' : '') +
+    (links.length ? links.map(btn).join('') + '<div style="margin-top:4px;font:400 13px/1.5 ' + FONT.body + ';color:' + C.muted + '">' +
+      (links.length > 1 ? 'Both start ' : 'It starts ') + EARLY_MIN + ' minutes before your show and repeats every week this quarter.' +
+      (links.some(b => /Apple/.test(b[1])) ? ' The Apple one works in Outlook too.' : '') + '</div>' : '');
+  return '' +
+  '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:2px solid ' + C.brick + ';background:' + C.cream + ';margin:8px 0 8px">' +
+  '<tr><td style="' + cell + ';padding-top:12px;padding-bottom:12px;border-bottom:1px solid ' + C.brick + ';font:500 14px/1.5 ' + FONT.mono + ';color:' + C.ink + '">' + times + '</td></tr>' +
+  '<tr><td style="' + cell + ';padding-top:20px;font:700 32px/1.1 ' + FONT.display + ';color:' + C.ink + '">' + esc(show.title) + '</td></tr>' +
+  (show.description ? '<tr><td style="' + cell + ';padding-top:8px;font:400 15px/1.5 ' + FONT.body + ';color:' + C.muted + '">' + esc(show.description) + '</td></tr>' : '') +
+  '<tr><td style="' + cell + ';padding-top:16px;padding-bottom:20px;font:500 15px/1.6 ' + FONT.body + ';color:' + C.ink + '">' + hosts + '</td></tr>' +
+  (footer ? '<tr><td style="' + cell + ';padding-top:12px;padding-bottom:16px;border-top:1px solid ' + C.brick + '">' + footer + '</td></tr>' : '') +
+  '</table>';
+}
+
+function signatureOf(settings) {
+  return { name: settings.myName || Session.getActiveUser().getEmail().split('@')[0], role: settings.role || '',
+    email: settings.sigEmail || Session.getActiveUser().getEmail(), phone: settings.phone || '' };
+}
+
+function emailHtml(raw, s) {
+  const show = emailShow(raw), sig = signatureOf(s), f = t => fill(t, raw, s);
+  const before = bulletLines(f(s.firstShow)), weekly = bulletLines(f(s.reminders));
+  const contact =
+    '<p style="margin:0;font:700 24px/1.15 ' + FONT.display + ';color:' + C.ink + '">' + esc(sig.name) + '</p>' +
+    '<p style="margin:6px 0 0;font:400 15px/1.6 ' + FONT.body + ';color:' + C.ink + '">' + (sig.role ? esc(sig.role) + ', ' : '') + 'KSCU 103.3 FM' +
+      (sig.email ? '<br><a href="mailto:' + esc(sig.email) + '" style="color:' + C.ink + '">' + esc(sig.email) + '</a>' : '') +
+      (sig.phone ? '<br>' + esc(sig.phone) : '') + '</p>';
+  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">' +
+  '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">' +
+  '<title>' + esc(f(s.subject)) + '</title>' +
+  '<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Roboto+Condensed:wght@700&family=Roboto:wght@400;500;600&display=swap" rel="stylesheet">' +
+  '<style>@media (max-width:620px){.wrap{width:100%!important}.px{padding-left:20px!important;padding-right:20px!important}.ug{font-size:36px!important}.logo{width:88px!important}.logo img{width:80px!important}}</style>' +
+  '</head><body style="margin:0;padding:0;background:' + C.paper + '">' +
+  '<div style="display:none;max-height:0;overflow:hidden">' + esc(f(s.preheader)) + '</div>' +
+  '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:' + C.paper + '"><tr><td align="center" style="padding:32px 12px">' +
+  '<table role="presentation" class="wrap" width="600" cellspacing="0" cellpadding="0" style="width:600px;max-width:600px;border:1px solid ' + C.line + ';background:' + C.cream + '">' +
+  // letterhead
+  '<tr><td style="border-bottom:1px solid ' + C.line + ';font-size:0;line-height:0">' +
+  '<img src="' + EMAIL_ASSETS + 'kscu-welcome-paper.gif" width="598" height="179" alt="KSCU 103.3 FM" style="display:block;width:100%;height:auto;border:0"></td></tr>' +
+  // the letter
+  '<tr><td class="px" style="padding:36px 36px 28px">' +
+  paras(f(s.intro), true) +
+  '<div style="height:4px;font-size:0;line-height:0">&nbsp;</div>' + showCard(show, s) +
+  (before.length ? heading('Before your first show') + bullets(before) : '') +
+  (weekly.length ? heading('Every week') + bullets(weekly) : '') +
+  '<div style="height:16px;font-size:0;line-height:0">&nbsp;</div>' +
+  paras(f(s.closing)) +
+  '</td></tr>' +
+  // the sign-off: the station's line, big, then a rule and the signature
+  '<tr><td class="px" style="padding:12px 36px 40px">' +
+  '<p class="ug" style="margin:0;font:700 46px/1.02 ' + FONT.display + ';color:' + C.ink + '">Welcome to<br>The Underground Sound.</p>' +
+  '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:28px;border-top:1px solid ' + C.ink + '"><tr>' +
+  '<td class="logo" width="124" valign="middle" style="width:124px;padding:24px 20px 0 0">' +
+  '<img src="' + EMAIL_ASSETS + 'kscu-logo-ink.png" width="104" height="47" alt="KSCU" style="display:block;width:104px;height:auto;border:0"></td>' +
+  '<td valign="middle" style="padding-top:24px">' + contact + '</td>' +
+  '</tr></table>' +
+  '</td></tr></table>' +
+  // footer, outside the sheet
+  '<table role="presentation" class="wrap" width="600" cellspacing="0" cellpadding="0" style="width:600px;max-width:600px"><tr>' +
+  '<td style="padding:16px 4px 0;font:400 13px/1.6 ' + FONT.body + ';color:' + C.muted + '">' +
+  'KSCU 103.3 FM, Santa Clara University. Your show is on the schedule at ' +
+  '<a href="https://kscu.org/schedule/" style="color:' + C.ink + '">kscu.org/schedule</a>.</td></tr></table>' +
+  '</td></tr></table></body></html>';
+}
+
+function emailPlain(raw, s) {
+  const show = emailShow(raw), sig = signatureOf(s), f = t => fill(t, raw, s).replace(/\*\*(.+?)\*\*/g, '$1');
+  const first = firstShowDate(show.slots[0].day, s.firstWeek);
+  const list = t => bulletLines(f(t)).map(l => '- ' + l).join('\n');
+  return [f(s.intro), '',
+    show.title, show.slots.map(x => x.day + 's, ' + x.time).join('\n'),
+    show.hosts.map(h => h.dj && h.name && h.dj !== h.name ? h.dj + ' (' + h.name + ')' : (h.dj || h.name)).join(', '),
+    show.description || '', first ? 'First show: ' + first : '',
+    calendarLinks(show, s).map(b => b[1] + ': ' + b[0]).join('\n'), '',
+    'Before your first show', list(s.firstShow), '',
+    'Every week', list(s.reminders), '',
+    f(s.closing), '',
+    'Welcome to The Underground Sound.', '',
+    sig.name, (sig.role ? sig.role + ', ' : '') + 'KSCU 103.3 FM', sig.email, sig.phone,
+  ].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 function previewEmails(settings) {
@@ -480,7 +667,7 @@ function sendTest(i) {
   const s = getEmailSettings();
   const show = cachedShows()[i || 0];
   const me = Session.getActiveUser().getEmail();
-  MailApp.sendEmail({ to: me, subject: '[TEST] ' + fill(s.subject, show, s), htmlBody: emailHtml(show, s), body: emailPlain(show, s) });
+  MailApp.sendEmail({ to: me, subject: '[TEST] ' + fill(s.subject, show, s), htmlBody: emailHtml(show, s), body: emailPlain(show, s), name: 'KSCU 103.3 FM' });
   return 'Sent a test of "' + show.title + '" to ' + me + '.';
 }
 
