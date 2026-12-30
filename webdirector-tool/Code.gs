@@ -68,6 +68,8 @@ function getState() {
     lastFailure: PROPS.getProperty('LAST_FAILURE'),
     live: liveStatus(),
     email: getEmailSettings(),
+    wording: getWordingSlot(),
+    format: EMAIL_FORMAT,
     emailsSentAt: PROPS.getProperty('EMAILS_SENT_AT_' + (sheetId || '')),
     mailQuota: MailApp.getRemainingDailyQuota(),
   };
@@ -369,6 +371,29 @@ function resetEmailText() {
 }
 
 /**
+ * One saved copy of the wording. What you type is the draft, kept as you go.
+ * "Save wording" copies the draft into this slot (replacing what was there),
+ * and "Go back to saved" copies the slot back over the draft.
+ * Until the first save the slot holds KSCU's original wording.
+ */
+function getWordingSlot() {
+  const saved = JSON.parse(PROPS.getProperty('EMAIL_WORDING_SLOT') || 'null');
+  const text = {};
+  EMAIL_TEXT_KEYS.forEach(k => { text[k] = saved && saved[k] !== undefined ? saved[k] : EMAIL_DEFAULTS[k]; });
+  return { text: text, savedAt: saved ? saved.savedAt || null : null };
+}
+function saveWordingSlot(settings) {
+  const s = saveEmailSettings(settings);
+  const slot = { savedAt: Utilities.formatDate(new Date(), 'America/Los_Angeles', 'MMM d, h:mm a') };
+  EMAIL_TEXT_KEYS.forEach(k => { slot[k] = s[k]; });
+  PROPS.setProperty('EMAIL_WORDING_SLOT', JSON.stringify(slot));
+  return getWordingSlot();
+}
+function restoreWordingSlot() {
+  return saveEmailSettings(getWordingSlot().text);
+}
+
+/**
  * The show list for previews and tests, kept for 5 minutes so the preview can follow your
  * typing without rereading the sheet each time. Sending to everyone always rereads it.
  */
@@ -479,8 +504,52 @@ const C = { paper: '#EDE8E0', cream: '#FFF9EF', ink: '#111827', text: '#1F2937',
 const EMAIL_ASSETS = 'https://kscu.org/station-kit/email/';
 
 /** Escapes the text, then turns **this** into bold. */
+/**
+ * Styles the editor's toolbar can put on words. The editor saves them as
+ * [[b i f=georgia s=lg c=brick]]words[[/]] (any mix, never nested), and
+ * **two stars** still mean bold. Keys, not raw CSS, so nothing else gets in.
+ */
+const EMAIL_FORMAT = {
+  fonts: [
+    ['roboto', 'Roboto', FONT.body, 'KSCU'],
+    ['condensed', 'Roboto Condensed', FONT.display, 'KSCU'],
+    ['mono', 'IBM Plex Mono', FONT.mono, 'KSCU'],
+    ['arial', 'Arial', 'Arial,Helvetica,sans-serif'],
+    ['verdana', 'Verdana', 'Verdana,Geneva,sans-serif'],
+    ['trebuchet', 'Trebuchet MS', "'Trebuchet MS',Helvetica,sans-serif"],
+    ['georgia', 'Georgia', "Georgia,'Times New Roman',serif"],
+    ['times', 'Times New Roman', "'Times New Roman',Times,serif"],
+    ['courier', 'Courier New', "'Courier New',Courier,monospace"],
+  ],
+  sizes: [['sm', 'Small', 14], ['lg', 'Large', 19], ['xl', 'Larger', 24], ['xxl', 'Huge', 32]],
+  colors: [
+    ['brick', 'KSCU brick', C.brick], ['gray', 'Gray', C.muted], ['red', 'Red', '#B42318'], ['gold', 'Gold', '#A15C07'],
+    ['green', 'Green', '#2F6B3A'], ['blue', 'Blue', '#1D4ED8'], ['purple', 'Purple', '#6D28D9'],
+  ],
+};
+const FORMAT_RE = /\[\[([a-z0-9 =]{1,60})\]\]([^\n]*?)\[\[\/\]\]/g;
+function formatStyle(spec) {
+  const pick = (list, key) => list.find(x => x[0] === key);
+  const css = [];
+  String(spec).split(' ').forEach(part => {
+    const [k, v] = part.split('=');
+    if (k === 'b') css.push('font-weight:700;color:' + C.ink);
+    else if (k === 'i') css.push('font-style:italic');
+    else if (k === 'f' && pick(EMAIL_FORMAT.fonts, v)) css.push('font-family:' + pick(EMAIL_FORMAT.fonts, v)[2]);
+    else if (k === 's' && pick(EMAIL_FORMAT.sizes, v)) css.push('font-size:' + pick(EMAIL_FORMAT.sizes, v)[2] + 'px;line-height:1.35');
+    else if (k === 'c' && pick(EMAIL_FORMAT.colors, v)) css.push('color:' + pick(EMAIL_FORMAT.colors, v)[2]);
+  });
+  // a colour picked on bold words wins over bold's ink
+  return css.join(';').replace(/color:[^;]+;(.*color:)/, '$1');
+}
 function rich(text) {
-  return esc(text).replace(/\*\*(.+?)\*\*/g, '<b style="font-weight:600;color:' + C.ink + '">$1</b>');
+  return esc(text)
+    .replace(FORMAT_RE, (m, spec, inner) => { const css = formatStyle(spec); return css ? '<span style="' + css + '">' + inner + '</span>' : inner; })
+    .replace(/\*\*(.+?)\*\*/g, '<b style="font-weight:600;color:' + C.ink + '">$1</b>');
+}
+// the same words with styles taken off, for the plain-text copy and the inbox preview line
+function plainText(text) {
+  return String(text).replace(FORMAT_RE, '$2').replace(/\*\*(.+?)\*\*/g, '$1');
 }
 function paras(text, lead) {
   return rich(text).split(/\n\s*\n+/).filter(p => p.trim()).map((p, i) => '<p style="margin:0 0 16px;font:400 16px/1.65 ' + FONT.body + ';color:' + C.text +
@@ -593,15 +662,15 @@ function emailHtml(raw, s) {
   return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">' +
   '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">' +
   '<title>' + esc(f(s.subject)) + '</title>' +
-  '<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Roboto+Condensed:wght@700&family=Roboto:wght@400;500;600&display=swap" rel="stylesheet">' +
+  '<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Roboto+Condensed:wght@400;700&family=Roboto:ital,wght@0,400;0,500;0,600;0,700;1,400;1,700&display=swap" rel="stylesheet">' +
   '<style>@media (max-width:620px){.wrap{width:100%!important}.px{padding-left:20px!important;padding-right:20px!important}.ug{font-size:36px!important}.logo{width:88px!important}.logo img{width:80px!important}}</style>' +
   '</head><body style="margin:0;padding:0;background:' + C.paper + '">' +
-  '<div style="display:none;max-height:0;overflow:hidden">' + esc(f(s.preheader)) + '</div>' +
+  '<div style="display:none;max-height:0;overflow:hidden">' + esc(plainText(f(s.preheader))) + '</div>' +
   '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:' + C.paper + '"><tr><td align="center" style="padding:32px 12px">' +
   '<table role="presentation" class="wrap" width="600" cellspacing="0" cellpadding="0" style="width:600px;max-width:600px;border:1px solid ' + C.line + ';background:' + C.cream + '">' +
   // letterhead
   '<tr><td style="border-bottom:1px solid ' + C.line + ';font-size:0;line-height:0">' +
-  '<img src="' + EMAIL_ASSETS + 'kscu-welcome-paper.gif" width="598" height="179" alt="KSCU 103.3 FM" style="display:block;width:100%;height:auto;border:0"></td></tr>' +
+  '<img src="' + EMAIL_ASSETS + 'kscu-welcome-confetti.gif" width="598" height="179" alt="KSCU 103.3 FM" style="display:block;width:100%;height:auto;border:0"></td></tr>' +
   // the letter
   '<tr><td class="px" style="padding:36px 36px 28px">' +
   paras(f(s.intro), true) +
@@ -629,7 +698,7 @@ function emailHtml(raw, s) {
 }
 
 function emailPlain(raw, s) {
-  const show = emailShow(raw), sig = signatureOf(s), f = t => fill(t, raw, s).replace(/\*\*(.+?)\*\*/g, '$1');
+  const show = emailShow(raw), sig = signatureOf(s), f = t => plainText(fill(t, raw, s));
   const first = firstShowDate(show.slots[0].day, s.firstWeek);
   const list = t => bulletLines(f(t)).map(l => '- ' + l).join('\n');
   return [f(s.intro), '',

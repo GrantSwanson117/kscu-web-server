@@ -138,11 +138,18 @@ itself the first time.
 4. Under **Email the DJs their show**:
    1. Set the first week of shows, how many weeks of shows there are, and your signature.
       Then edit the words: subject, preview line, opening, the two bullet lists (Enter starts
-      a new bullet) and the closing note. `**two stars**` around words make them bold. The
-      orange blocks (show name, DJ first names, show time, quarter and so on) change for each
-      show: click one to add it, or drag it in. Edits save by themselves, and **Put back the
-      original wording** undoes them. The letterhead, show card, headings and the "Welcome to
-      The Underground Sound." sign-off are fixed.
+      a new bullet) and the closing note. The bar above them styles the selected words: bold,
+      italic, font (the KSCU fonts Roboto, Roboto Condensed and IBM Plex Mono, or a few basic
+      ones), size and colour. The subject and preview line stay plain text, since that's how
+      inboxes show them. The orange blocks (show name, DJ first names, show time, quarter and
+      so on) change for each show: click one to add it, or drag it in. The letterhead, show
+      card, headings and the "Welcome to The Underground Sound." sign-off are fixed.
+
+      Your draft saves by itself as you type. Separately, there's one saved copy of the
+      wording: once your draft differs from it, a bar shows **Save wording** (replaces the
+      saved copy with what you have now) and **Go back** (throws away the edits since).
+      **Start over from KSCU's original wording** puts the built-in text back; the saved
+      copy stays until you save again.
    2. Look through a few shows in the preview next to the editor. It follows your edits.
    3. Click **Send me a test**, then **Send to all**.
 5. Leave it. Swaps and fill-ins the Programming Director makes during the quarter go live by
