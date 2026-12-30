@@ -3,7 +3,7 @@
 <head>
 <base target="_top">
 <meta charset="utf-8">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Roboto+Condensed:wght@600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Roboto+Condensed:wght@400;600;700&family=Roboto:ital,wght@0,400;0,500;0,700;1,400;1,700&display=swap" rel="stylesheet">
 <style>
   :root {
     --paper: #eef1f5; --card: #ffffff; --ink: #0f172a; --ink-2: #475569; --ink-3: #5b6678;
@@ -121,6 +121,31 @@
   .editor:empty::before { content: attr(data-placeholder); color: var(--ink-3); }
   .warn-text p { margin: 8px 0 0; font-size: 13px; color: var(--amber); }
   .savebar { justify-content: space-between; margin-top: 8px; }
+  .fmtbar { position: sticky; top: 8px; z-index: 3; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin: 16px 0 0; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 8px rgba(15, 23, 42, .06); }
+  .fmtbar .tb { height: 32px; min-width: 32px; padding: 0 8px; background: transparent; color: var(--ink); border: 1px solid transparent; border-radius: 6px; font: 500 15px/1 Roboto, sans-serif; }
+  .fmtbar .tb:hover { background: var(--paper); border-color: transparent; }
+  .fmtbar .tb[aria-pressed=true], .fmtbar .tb[aria-pressed=true]:hover { background: var(--ink); color: #fff; }
+  .fmtbar .tb.text { font-size: 13px; color: var(--ink-2); }
+  .fmtbar select { width: auto; height: 32px; margin: 0; padding: 0 6px; font-size: 13px; border-radius: 6px; }
+  #tbFont { max-width: 176px; }
+  .tbsep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+  .tbcolor { position: relative; }
+  #tbColor { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  #tbColor .tbA { font-size: 15px; line-height: 1; }
+  .tbline { display: block; width: 16px; height: 3px; border-radius: 1px; background: var(--ink); }
+  .swatches { position: absolute; top: calc(100% + 6px); left: 0; z-index: 4; display: grid; grid-template-columns: repeat(4, 28px); gap: 6px; padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(15, 23, 42, .14); }
+  .swatches[hidden] { display: none; }
+  .fmtbar .sw { width: 28px; height: 28px; min-width: 0; padding: 0; border-radius: 6px; border: 1px solid rgba(15, 23, 42, .18); }
+  .fmtbar .sw:hover { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .fmtbar .sw.auto { background: #fff; color: var(--ink); font: 500 11px/1 Roboto, sans-serif; }
+  .fmtbar.off .tb, .fmtbar.off select { opacity: .45; }
+  .tbnote { flex-basis: 100%; padding: 2px 4px 0; font-size: 12px; color: var(--ink-3); }
+  .tbnote:empty { display: none; }
+  .slot { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-top: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #f8fafc; font-size: 13px; color: var(--ink-2); }
+  .slot .grow { flex: 1; min-width: 180px; }
+  .slot.dirty { position: sticky; bottom: 12px; z-index: 2; background: var(--card); border-color: var(--ink); color: var(--ink); box-shadow: 0 8px 24px rgba(15, 23, 42, .14); }
+  .slot.dirty b { font-weight: 500; }
+  .slot button { height: 32px; padding: 0 12px; }
   .saved { font-size: 13px; color: var(--ink-2); }
   button.link { height: auto; padding: 4px 0; background: none; border: 0; color: var(--ink-2); font-weight: 400; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
   button.link:hover { background: none; color: var(--ink); }
@@ -370,26 +395,185 @@ function fieldHtml(k) {
   return '<span class="field" contenteditable="false" data-field="' + k + '" title="Changes for each show, for example: ' + escHtml(f[2]) + '">' + escHtml(f[1]) + '</span>';
 }
 
-function toEditorHtml(text) {
-  text = String(text || '');
-  return text.split(/(\{[^{}\n]{1,30}\})/).map(part => {
+function plainToEditor(text) {
+  return String(text).split(/(\{[^{}\n]{1,30}\})/).map(part => {
     const m = part.match(/^\{(.+)\}$/);
     return m && fieldFor(m[1]) ? fieldHtml(fieldFor(m[1])) : escHtml(part).replace(/\n/g, '<br>');
-  }).join('') + (text.endsWith('\n') ? '<br>' : '');
+  }).join('');
 }
 
-// Reads an editor back into plain text with {fields}, which is what gets saved and sent.
+// Styles from the toolbar are saved as [[b i f=georgia s=lg c=brick]]words[[/]]
+// (the email reads the same keys); **two stars** still mean bold.
+const FMT_RE = /\[\[([a-z0-9 =]{1,60})\]\]([^\n]*?)\[\[\/\]\]|\*\*([^\n]+?)\*\*/g;
+const fmtLists = () => state.format || { fonts: [], sizes: [], colors: [] };
+const firstFamily = f => String(f).split(',')[0].replace(/["']/g, '').trim().toLowerCase();
+const rgbHex = c => '#' + (String(c).match(/\d+/g) || [0, 0, 0]).slice(0, 3).map(n => (+n).toString(16).padStart(2, '0')).join('');
+function fmtCss(spec) {
+  const F = fmtLists(), css = [];
+  spec.split(' ').forEach(part => {
+    const [k, v] = part.split('='), find = list => list.find(x => x[0] === v);
+    if (k === 'b') css.push('font-weight:700');
+    else if (k === 'i') css.push('font-style:italic');
+    else if (k === 'f' && find(F.fonts)) css.push('font-family:' + find(F.fonts)[2]);
+    else if (k === 's' && find(F.sizes)) css.push('font-size:' + find(F.sizes)[2] + 'px');
+    else if (k === 'c' && find(F.colors)) css.push('color:' + find(F.colors)[2]);
+  });
+  return css.join(';');
+}
+function toEditorHtml(text, styled) {
+  text = String(text || '');
+  let html = '', last = 0;
+  if (styled) for (const m of text.matchAll(FMT_RE)) {
+    html += plainToEditor(text.slice(last, m.index));
+    const css = m[3] !== undefined ? 'font-weight:700' : fmtCss(m[1]), inner = plainToEditor(m[3] !== undefined ? m[3] : m[2]);
+    html += css ? '<span style="' + css + '">' + inner + '</span>' : inner;
+    last = m.index + m[0].length;
+  }
+  return html + plainToEditor(text.slice(last)) + (text.endsWith('\n') ? '<br>' : '');
+}
+function editorBody(text, multi) {
+  return multi === 'list' ? String(text || '').split('\n').filter(l => l.trim()).map(l => '<div>' + toEditorHtml(l, true) + '</div>').join('') : toEditorHtml(text, !!multi);
+}
+
+// The style keys for one bit of text, read from how it actually looks in the editor,
+// so it doesn't matter which tags the browser used to make it bold or blue.
+function fmtOf(node, ed) {
+  const F = fmtLists(), cs = getComputedStyle(node), base = getComputedStyle(ed), out = [];
+  if ((parseInt(cs.fontWeight, 10) || 400) >= 600) out.push('b');
+  if (cs.fontStyle === 'italic') out.push('i');
+  const fam = firstFamily(cs.fontFamily);
+  if (fam !== firstFamily(base.fontFamily)) { const f = F.fonts.find(x => firstFamily(x[2]) === fam); if (f && f[0] !== 'roboto') out.push('f=' + f[0]); }
+  const px = parseFloat(cs.fontSize), basePx = parseFloat(base.fontSize);
+  if (F.sizes.length && Math.abs(px - basePx) > .5) out.push('s=' + F.sizes.reduce((a, x) => Math.abs(x[2] - px) < Math.abs(a[2] - px) ? x : a)[0]);
+  const c = F.colors.find(x => x[2].toLowerCase() === rgbHex(cs.color));
+  if (c) out.push('c=' + c[0]);
+  return out.join(' ');
+}
+
+// Reads an editor back into text with {fields}, which is what gets saved and sent.
+// The subject and preview line stay plain; the other boxes keep their styles.
 function fromEditor(el) {
-  let out = '';
+  const styled = el.isConnected && el.classList.contains('multi');
+  let out = '', open = '';
+  const emit = (text, f) => text.split(/(\n)/).forEach(seg => {
+    if (seg === '\n') { if (open) { out += '[[/]]'; open = ''; } out += '\n'; }
+    else if (seg) { if (f !== open) { if (open) out += '[[/]]'; if (f) out += '[[' + f + ']]'; open = f; } out += seg; }
+  });
   (function walk(n) {
     n.childNodes.forEach(c => {
-      if (c.nodeType === 3) out += c.nodeValue;
-      else if (c.dataset && c.dataset.field) out += '{' + c.dataset.field + '}';
-      else if (c.nodeName === 'BR') out += '\n';
-      else { if (/^(DIV|P)$/.test(c.nodeName) && out && !out.endsWith('\n')) out += '\n'; walk(c); }
+      if (c.nodeType === 3) emit(c.nodeValue, styled ? fmtOf(c.parentElement, el) : '');
+      else if (c.dataset && c.dataset.field) emit('{' + c.dataset.field + '}', styled ? fmtOf(c.parentElement, el) : '');
+      else if (c.nodeName === 'BR') emit('\n', '');
+      else { if (/^(DIV|P)$/.test(c.nodeName) && out && !out.endsWith('\n')) emit('\n', ''); walk(c); }
     });
   })(el);
+  if (open) out += '[[/]]';
   return out.replace(/\u00a0/g, ' ').replace(/\n$/, '');
+}
+
+// The toolbar. It acts on the words selected in the last box you were typing in.
+let pendingSize = null;
+function fmtBarHtml() {
+  const F = fmtLists();
+  const font = f => '<option value="' + f[0] + '" style="font-family:' + f[2] + '">' + escHtml(f[1]) + '</option>';
+  const keep = 'onmousedown="event.preventDefault()"';
+  return '<div class="fmtbar" id="fmtbar" role="toolbar" aria-label="Text style">' +
+    '<button type="button" class="tb" id="tbBold" aria-pressed="false" title="Bold (\u2318B)" ' + keep + ' onclick="fmtToggle(\'bold\')"><b>B</b></button>' +
+    '<button type="button" class="tb" id="tbItalic" aria-pressed="false" title="Italic (\u2318I)" ' + keep + ' onclick="fmtToggle(\'italic\')"><i style="font-family:Georgia,serif">I</i></button>' +
+    '<span class="tbsep" aria-hidden="true"></span>' +
+    '<select id="tbFont" aria-label="Font" title="Font" onchange="fmtFont(this.value)">' +
+      '<optgroup label="KSCU fonts">' + F.fonts.filter(f => f[3] === 'KSCU').map(font).join('') + '</optgroup>' +
+      '<optgroup label="Basic fonts">' + F.fonts.filter(f => f[3] !== 'KSCU').map(font).join('') + '</optgroup></select>' +
+    '<select id="tbSize" aria-label="Size" title="Size" onchange="fmtSize(this.value)"><option value="">Normal</option>' +
+      F.sizes.map(z => '<option value="' + z[0] + '">' + escHtml(z[1]) + '</option>').join('') + '</select>' +
+    '<span class="tbsep" aria-hidden="true"></span>' +
+    '<div class="tbcolor"><button type="button" class="tb" id="tbColor" aria-haspopup="true" aria-expanded="false" title="Text colour" ' + keep + ' onclick="toggleSwatches()"><span class="tbA">A</span><span class="tbline" id="tbLine"></span></button>' +
+      '<div class="swatches" id="swatches" hidden>' +
+        '<button type="button" class="sw auto" title="Automatic" aria-label="Automatic colour" ' + keep + ' onclick="fmtColor(\'\')">Aa</button>' +
+        F.colors.map(c => '<button type="button" class="sw" style="background:' + c[2] + '" title="' + escHtml(c[1]) + '" aria-label="' + escHtml(c[1]) + '" ' + keep + ' onclick="fmtColor(\'' + c[0] + '\')"></button>').join('') +
+      '</div></div>' +
+    '<button type="button" class="tb text" title="Take the styles off the selected words" ' + keep + ' onclick="fmtClear()">Clear style</button>' +
+    '<span class="tbnote" id="tbNote" aria-live="polite"></span>' +
+  '</div>';
+}
+function styledTarget() {
+  const ed = lastEditor && document.body.contains(lastEditor) ? lastEditor : null;
+  if (!ed || !ed.classList.contains('multi')) {
+    toast(ed ? 'The subject and preview line show as plain text in inboxes, so they can\'t be styled.' : 'Select some words in the opening, a bullet list or the closing first.');
+    updateToolbar(); return null;
+  }
+  ed.focus();
+  const s = getSelection(); s.removeAllRanges();
+  if (lastRange && ed.contains(lastRange.startContainer)) s.addRange(lastRange);
+  else { const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); s.addRange(r); }
+  document.execCommand('styleWithCSS', false, false);
+  return ed;
+}
+function fmtApplied(ed) {
+  fixSizes(ed);
+  const s = getSelection(); if (s.rangeCount && ed.contains(s.anchorNode)) lastRange = s.getRangeAt(0).cloneRange(); // keep the words selected for the next style
+  scheduleSave(); updateToolbar();
+}
+function fmtToggle(cmd) { const ed = styledTarget(); if (!ed) return; document.execCommand(cmd); fmtApplied(ed); }
+function fmtFont(key) {
+  const ed = styledTarget(), f = fmtLists().fonts.find(x => x[0] === key);
+  if (ed && f) { document.execCommand('fontName', false, f[2]); fmtApplied(ed); }
+}
+// Browsers only size text in 7 steps, so size 7 marks the words and fixSizes swaps in the real size.
+function fmtSize(key) {
+  const ed = styledTarget(); if (!ed) return;
+  const z = fmtLists().sizes.find(x => x[0] === key);
+  pendingSize = z ? z[2] : parseFloat(getComputedStyle(ed).fontSize);
+  document.execCommand('fontSize', false, '7');
+  fmtApplied(ed);
+}
+function fixSizes(ed) {
+  // keep the tag (it may also carry a font or colour), just give it the real size
+  ed.querySelectorAll('font[size="7"]').forEach(f => {
+    f.removeAttribute('size');
+    f.style.fontSize = (pendingSize || parseFloat(getComputedStyle(ed).fontSize)) + 'px';
+  });
+}
+function fmtColor(key) {
+  $('swatches').hidden = true; $('tbColor').setAttribute('aria-expanded', 'false');
+  const ed = styledTarget(); if (!ed) return;
+  const c = fmtLists().colors.find(x => x[0] === key);
+  document.execCommand('foreColor', false, c ? c[2] : rgbHex(getComputedStyle(ed).color));
+  fmtApplied(ed);
+}
+function fmtClear() {
+  const ed = styledTarget(); if (!ed) return;
+  if (getSelection().isCollapsed) { toast('Select the words to clear first.'); return; }
+  ['bold', 'italic'].forEach(cmd => { if (!document.queryCommandState(cmd)) document.execCommand(cmd); document.execCommand(cmd); });
+  document.execCommand('foreColor', false, rgbHex(getComputedStyle(ed).color));
+  document.execCommand('fontName', false, fmtLists().fonts[0][2]);
+  pendingSize = parseFloat(getComputedStyle(ed).fontSize);
+  document.execCommand('fontSize', false, '7');
+  fmtApplied(ed);
+}
+function toggleSwatches(force) {
+  const box = $('swatches'); if (!box) return;
+  box.hidden = force === undefined ? !box.hidden : !force;
+  $('tbColor').setAttribute('aria-expanded', String(!box.hidden));
+}
+document.addEventListener('mousedown', e => { if ($('swatches') && !e.target.closest('.tbcolor')) toggleSwatches(false); });
+// Shows what the cursor is sitting in: bold or not, which font, size and colour.
+function updateToolbar() {
+  const bar = $('fmtbar'); if (!bar) return;
+  const ed = lastEditor && document.body.contains(lastEditor) ? lastEditor : null;
+  const styled = !!ed && ed.classList.contains('multi');
+  bar.classList.toggle('off', !!ed && !styled);
+  $('tbNote').textContent = ed && !styled ? 'The subject and preview line are plain text in inboxes, so styles only work in the boxes below them.' : '';
+  if (!styled) return;
+  const s = getSelection(); if (!s.rangeCount || !ed.contains(s.anchorNode)) return;
+  const n = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement;
+  const f = ' ' + fmtOf(n, ed) + ' ', key = re => (f.match(re) || [])[1] || '';
+  $('tbBold').setAttribute('aria-pressed', String(/ b /.test(f) || document.queryCommandState('bold')));
+  $('tbItalic').setAttribute('aria-pressed', String(/ i /.test(f) || document.queryCommandState('italic')));
+  $('tbFont').value = key(/ f=(\w+) /) || 'roboto';
+  $('tbSize').value = key(/ s=(\w+) /);
+  const c = fmtLists().colors.find(x => x[0] === key(/ c=(\w+) /));
+  $('tbLine').style.background = c ? c[2] : '';
 }
 
 // Typing or pasting {show} turns it into a block, keeping the cursor just after it.
@@ -412,7 +596,7 @@ function upgradeFields(el) {
 
 // multi: 'text' for paragraphs, 'list' for one bullet per line (each line its own row with a dot)
 function editorHtml(id, label, text, multi, placeholder) {
-  const body = multi === 'list' ? String(text || '').split('\n').filter(l => l.trim()).map(l => '<div>' + toEditorHtml(l) + '</div>').join('') : toEditorHtml(text);
+  const body = editorBody(text, multi);
   return '<label id="lb-' + id + '">' + label + '</label>' +
     '<div class="editor' + (multi ? ' multi' : ' one') + (multi === 'list' ? ' list' : '') + '" id="ed-' + id + '" contenteditable="true" role="textbox" spellcheck="true"' +
     (multi ? ' aria-multiline="true"' : '') + ' aria-labelledby="lb-' + id + '" data-placeholder="' + escHtml(placeholder) + '">' + body + '</div>';
@@ -421,6 +605,12 @@ function editorHtml(id, label, text, multi, placeholder) {
 function wireEditor(el) {
   const multi = el.classList.contains('multi'), list = el.classList.contains('list');
   el.addEventListener('keydown', e => {
+    // the subject and preview line stay plain; there's no underline (it reads as a link in email)
+    if ((e.metaKey || e.ctrlKey) && /^[biu]$/i.test(e.key)) {
+      if (!multi || e.key.toLowerCase() === 'u') e.preventDefault();
+      else setTimeout(updateToolbar, 0);
+      return;
+    }
     if (e.key !== 'Enter') return;
     e.preventDefault();
     if (list) document.execCommand('insertParagraph'); // a new bullet
@@ -456,14 +646,14 @@ function wireEditor(el) {
   });
   el.addEventListener('copy', e => copy(e, false));
   el.addEventListener('cut', e => copy(e, true));
-  el.addEventListener('input', () => { upgradeFields(el); if (!el.textContent && !el.querySelector('.field')) el.innerHTML = ''; checkFields(); scheduleSave(); });
+  el.addEventListener('input', () => { fixSizes(el); upgradeFields(el); if (!el.textContent && !el.querySelector('.field')) el.innerHTML = ''; checkFields(); scheduleSave(); });
 }
 
 document.addEventListener('selectionchange', () => {
   const s = getSelection(); if (!s.rangeCount) return;
   const r = s.getRangeAt(0), n = r.startContainer;
   const ed = (n.nodeType === 1 ? n : n.parentElement) && (n.nodeType === 1 ? n : n.parentElement).closest('.editor');
-  if (ed) { lastEditor = ed; lastRange = r.cloneRange(); }
+  if (ed) { lastEditor = ed; lastRange = r.cloneRange(); updateToolbar(); }
 });
 
 function addField(k) {
@@ -498,14 +688,63 @@ function checkFields() {
 
 function setSaved(text) { const el = $('saved'); if (el) el.textContent = text; }
 
-// Saves a moment after you stop typing, and redraws the preview with the new words.
+// The one saved copy of the wording. The bar under the editors says whether the
+// draft still matches it, and once it doesn't, offers to save over it or go back.
+const normText = v => String(v == null ? '' : v).replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\s+$/, '');
+// Saved text is run through a hidden editor first, so **old** bold and [[b]]new[[/]] bold compare equal.
+let canonBox = null;
+function canon(text, multi) {
+  if (!multi) return normText(text);
+  if (!canonBox) { canonBox = document.createElement('div'); canonBox.setAttribute('aria-hidden', 'true'); canonBox.style.cssText = 'position:absolute;left:-9999px;top:0;width:600px;visibility:hidden'; document.body.appendChild(canonBox); }
+  canonBox.className = 'editor multi' + (multi === 'list' ? ' list' : '');
+  canonBox.innerHTML = editorBody(text, multi);
+  return normText(fromEditor(canonBox));
+}
+function slotDirty() {
+  const w = state.wording; if (!w || !w.text) return false;
+  if (!w.canon) { w.canon = {}; TEXTS.forEach(t => { w.canon[t[0]] = canon(w.text[t[0]], t[2]); }); }
+  return TEXTS.some(t => $('ed-' + t[0]) && normText(fromEditor($('ed-' + t[0]))) !== w.canon[t[0]]);
+}
+function updateSlot() {
+  const el = $('slot'); if (!el || !state.wording) return;
+  const w = state.wording, dirty = slotDirty();
+  el.classList.toggle('dirty', dirty);
+  el.innerHTML = dirty
+    ? '<span class="grow"><b>You\'ve changed the wording.</b> Save it to keep this version, or go back to ' + (w.savedAt ? 'the one you saved ' + escHtml(w.savedAt) : 'KSCU\'s original') + '.</span>' +
+      '<button type="button" onclick="saveSlot()">Save wording</button>' +
+      '<button type="button" class="quiet" onclick="restoreSlot()">Go back</button>'
+    : '<span class="grow">' + (w.savedAt ? 'This is your saved wording, from ' + escHtml(w.savedAt) + '.' : 'This is KSCU\'s original wording. Edit it and a Save button shows up here.') + '</span>';
+}
+async function saveSlot() {
+  cancelSave();
+  state.wording = await call('saveWordingSlot', emailSettings());
+  setSaved('Draft saved');
+  updateSlot();
+  toast('Wording saved. Go back now returns to this version.');
+}
+async function restoreSlot() {
+  if (!confirm('Go back to your saved wording? The edits since then will be lost. The dates and your signature stay.')) return;
+  cancelSave();
+  state.email = await call('restoreWordingSlot');
+  redrawEmail('Back to your saved wording.');
+}
+function cancelSave() { clearTimeout(saveTimer); saveSeq++; }
+function redrawEmail(msg) {
+  const pick = $('pick') ? $('pick').value : null;
+  renderEmail();
+  if (pick !== null && $('pick')) { $('pick').value = pick; pickShow(); }
+  toast(msg);
+}
+
+// Saves the draft a moment after you stop typing, and redraws the preview with the new words.
 function scheduleSave() {
-  setSaved('Saving…');
+  updateSlot();
+  setSaved('Saving draft…');
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     const seq = ++saveSeq, settings = emailSettings();
-    const done = () => { if (seq === saveSeq) setSaved('Saved'); };
-    const fail = e => { if (seq === saveSeq) { setSaved('Not saved'); showError(e); } };
+    const done = () => { if (seq === saveSeq) setSaved('Draft saved'); };
+    const fail = e => { if (seq === saveSeq) { setSaved('Draft not saved'); showError(e); } };
     if (emails && $('pick')) quiet('previewOne', Number($('pick').value), settings).then(p => { if (seq === saveSeq) showPreview(p); done(); }, fail);
     else quiet('saveEmailSettings', settings).then(done, fail);
   }, 700);
@@ -541,17 +780,20 @@ function renderEmail() {
       '<p class="hint small">The letterhead, the show card with its calendar buttons, the two headings and the \u201cWelcome to The Underground Sound.\u201d sign-off are part of the design and stay the same.</p>' +
     '</div><div class="wordcol">' +
       '<div class="blocks" role="group" aria-labelledby="blocksLabel">' +
-        '<p id="blocksLabel"><b>Orange blocks</b> change for each show. Click one to add it where you\'re typing, or drag it into the email. Delete one like any word. Put <b>**two stars**</b> around words to make them bold.</p>' +
+        '<p id="blocksLabel"><b>Orange blocks</b> change for each show. Click one to add it where you\'re typing, or drag it into the email. Delete one like any word.</p>' +
         '<div class="palette">' + FIELDS.map(f => '<button type="button" class="field" draggable="true" data-field="' + f[0] + '" title="For example: ' + escHtml(f[2]) + '" onmousedown="event.preventDefault()" ondragstart="dragField(event,\'' + f[0] + '\')" onclick="addField(\'' + f[0] + '\')">' + escHtml(f[1]) + '</button>').join('') + '</div>' +
       '</div>' +
+      fmtBarHtml() +
       TEXTS.map(t => editorHtml(t[0], t[1], s[t[0]], t[2], t[3])).join('') +
       '<div class="warn-text" id="fieldWarn" aria-live="polite"></div>' +
-      '<div class="row savebar"><span class="saved" id="saved" aria-live="polite">Saved</span>' +
-      '<button type="button" class="link" onclick="resetText()">Put back the original wording</button></div>' +
+      '<div class="slot" id="slot" aria-live="polite"></div>' +
+      '<div class="row savebar"><span class="saved" id="saved" aria-live="polite">Draft saved</span>' +
+      '<button type="button" class="link" onclick="resetText()">Start over from KSCU\'s original wording</button></div>' +
     '</div><div id="previewCol"><p class="empty">The preview shows here, one show at a time, and follows your edits.</p>' +
       '<button class="quiet" onclick="previewAll()">Show preview</button></div></div>';
   TEXTS.forEach(t => wireEditor($('ed-' + t[0])));
   checkFields();
+  updateSlot();
   if (emails) renderPreview();
   else if (!autoPreviewed && state.keySet) { autoPreviewed = true; quiet('previewEmails', emailSettings()).then(e => { emails = e; renderPreview(); }, showError); }
 }
@@ -585,12 +827,10 @@ function emailSettings() {
 }
 
 async function resetText() {
-  if (!confirm('Put all the wording back to the original? Your edits to the words will be lost. The dates and your signature stay.')) return;
+  if (!confirm('Start over from KSCU\'s original wording? Your saved wording stays saved until you click Save again. The dates and your signature stay.')) return;
+  cancelSave();
   state.email = await call('resetEmailText');
-  const pick = $('pick') ? $('pick').value : null;
-  renderEmail();
-  if (pick !== null && $('pick')) { $('pick').value = pick; pickShow(); }
-  toast('Back to the original wording.');
+  redrawEmail('Back to KSCU\'s original wording.');
 }
 
 async function connect() { const r = await call('connectSheet', $('sheetUrl').value); state = r.state; report = r.report; render(); toast('Connected. Here\'s what the check found.'); }
