@@ -309,7 +309,7 @@ def publish(shows: list[dict], source: str) -> None:
     finally:
         if os.path.exists(tmp): os.remove(tmp)
     meta = readMeta()
-    meta.update({"hash": scheduleHash(shows), "published_at": datetime.now().isoformat(timespec="seconds"),
+    meta.update({"hash": scheduleHash(shows), "published_at": datetime.now().astimezone().isoformat(timespec="seconds"),
                  "source": source, "shows": len(shows)})
     writeMeta(meta)
 
@@ -330,7 +330,7 @@ def prepareLiveDB() -> str:
                 shutil.copy2(LIVE_DB, PREVIOUS_DB)
             shutil.copy2(LEGACY_DB, LIVE_DB)
             meta.update({"legacy_hash": legacy, "hash": None, "source": "schedule.db (Colab upload)",
-                         "published_at": datetime.now().isoformat(timespec="seconds")})
+                         "published_at": datetime.now().astimezone().isoformat(timespec="seconds")})
             writeMeta(meta)
             print("SYSTEM: Took in the schedule.db uploaded next to the code.")
     return LIVE_DB

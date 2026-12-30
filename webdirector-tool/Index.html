@@ -115,6 +115,14 @@
   select { font: inherit; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; width: 100%; margin-bottom: 10px; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 8px); background: var(--ink); color: #fff; padding: 12px 16px; border-radius: 10px; font-size: 14px; box-shadow: 0 8px 24px rgba(15, 23, 42, .18); opacity: 0; transition: opacity .2s ease-out, transform .2s ease-out; pointer-events: none; max-width: min(90vw, 480px); }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  #errBox { margin-bottom: 16px; }
+  #errBox .err-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+  #errBox .err-head b { font-weight: 500; }
+  #errBox .err-head .mono { font-size: 12px; opacity: .8; }
+  #errBox .err-head .grow { flex: 1; }
+  #errBox .err-detail { margin: 8px 0 0; padding: 8px 12px; border-radius: 8px; background: rgba(255, 255, 255, .6); font: 12px/1.5 'IBM Plex Mono', ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; }
+  #errBox .err-actions { display: flex; gap: 16px; margin-top: 8px; }
+  #errBox button.link { color: inherit; }
   .busy button, .busy input, .busy textarea, .busy select { pointer-events: none; }
   .empty { margin: 0; color: var(--ink-2); }
 </style>
@@ -129,6 +137,8 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><path d="M12 11v5.5"/><path d="M12 7.6v.1" stroke-width="2.4"/></svg>
     </button>
   </header>
+
+  <div id="errBox" class="banner err" role="alert" hidden></div>
 
   <section id="help" hidden>
     <h2>How to use this page</h2>
@@ -175,16 +185,38 @@ const $ = id => document.getElementById(id);
 const escHtml = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 function done(btn) { document.body.classList.remove('busy'); if (btn) btn.removeAttribute('aria-busy'); }
+// Errors stay on screen until dismissed or the next action, with Google's or the server's
+// own words (after "Details:") shown apart so they can be copied when asking for help.
+let lastError = '';
+function showError(e) {
+  const text = String((e && e.message) || e || 'Something went wrong').replace(/^(Exception|Error):\s*/, '');
+  const i = text.indexOf(' Details: ');
+  const plain = i >= 0 ? text.slice(0, i) : text, detail = i >= 0 ? text.slice(i + 10) : '';
+  lastError = new Date().toLocaleString() + '\n' + text;
+  const box = $('errBox');
+  box.innerHTML = '<div class="err-head"><b class="grow">Something went wrong</b><span class="mono">' + escHtml(new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + '</span></div>' +
+    '<div>' + escHtml(plain) + '</div>' +
+    (detail ? '<pre class="err-detail">' + escHtml(detail) + '</pre>' : '') +
+    '<div class="err-actions"><button type="button" class="link" onclick="copyError(this)">Copy the error</button><button type="button" class="link" onclick="clearError()">Dismiss</button></div>';
+  box.hidden = false;
+  box.scrollIntoView({ block: 'nearest' });
+}
+function clearError() { $('errBox').hidden = true; $('errBox').innerHTML = ''; }
+function copyError(btn) {
+  navigator.clipboard.writeText(lastError).then(() => { btn.textContent = 'Copied'; }, () => { btn.textContent = 'Select the text to copy it'; });
+}
+
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 4200); }
 
 function call(fn, ...args) {
   const btn = document.activeElement && document.activeElement.tagName === 'BUTTON' ? document.activeElement : null;
   if (btn) btn.setAttribute('aria-busy', 'true');
   document.body.classList.add('busy');
+  clearError();
   return new Promise((resolve, reject) => {
     google.script.run
       .withSuccessHandler(v => { done(btn); resolve(v); })
-      .withFailureHandler(e => { done(btn); toast(e.message || String(e)); reject(e); })[fn](...args);
+      .withFailureHandler(e => { done(btn); showError(e); reject(e); })[fn](...args);
   });
 }
 
@@ -435,7 +467,7 @@ function scheduleSave() {
   saveTimer = setTimeout(() => {
     const seq = ++saveSeq, settings = emailSettings();
     const done = () => { if (seq === saveSeq) setSaved('Saved'); };
-    const fail = e => { if (seq === saveSeq) setSaved('Not saved: ' + (e.message || e)); };
+    const fail = e => { if (seq === saveSeq) { setSaved('Not saved'); showError(e); } };
     if (emails && $('pick')) quiet('previewOne', Number($('pick').value), settings).then(p => { if (seq === saveSeq) showPreview(p); done(); }, fail);
     else quiet('saveEmailSettings', settings).then(done, fail);
   }, 700);
@@ -469,7 +501,7 @@ function renderEmail() {
   ['subject', 'message', 'signoff'].forEach(k => wireEditor($('ed-' + k)));
   checkFields();
   if (emails) renderPreview();
-  else if (!autoPreviewed && state.keySet) { autoPreviewed = true; quiet('previewEmails', emailSettings()).then(e => { emails = e; renderPreview(); }, () => {}); }
+  else if (!autoPreviewed && state.keySet) { autoPreviewed = true; quiet('previewEmails', emailSettings()).then(e => { emails = e; renderPreview(); }, showError); }
 }
 
 function renderPreview() {
