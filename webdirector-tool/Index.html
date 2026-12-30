@@ -710,10 +710,10 @@ function updateSlot() {
   const w = state.wording, dirty = slotDirty();
   el.classList.toggle('dirty', dirty);
   el.innerHTML = dirty
-    ? '<span class="grow"><b>You\'ve changed the wording.</b> Save it to keep this version, or go back to ' + (w.savedAt ? 'the one you saved ' + escHtml(w.savedAt) : 'KSCU\'s original') + '.</span>' +
+    ? '<span class="grow"><b>You\'ve changed the wording.</b> Save it to keep this version, or go back to ' + (w.savedAt ? 'the one you saved ' + escHtml(w.savedAt) : 'how it was before your edits') + '.</span>' +
       '<button type="button" onclick="saveSlot()">Save wording</button>' +
       '<button type="button" class="quiet" onclick="restoreSlot()">Go back</button>'
-    : '<span class="grow">' + (w.savedAt ? 'This is your saved wording, from ' + escHtml(w.savedAt) + '.' : 'This is KSCU\'s original wording. Edit it and a Save button shows up here.') + '</span>';
+    : '<span class="grow">' + (w.savedAt ? 'This is your saved wording, from ' + escHtml(w.savedAt) + '.' : 'Edit the wording and a Save button shows up here.') + '</span>';
 }
 async function saveSlot() {
   cancelSave();
