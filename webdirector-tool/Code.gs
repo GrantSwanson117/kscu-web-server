@@ -565,7 +565,7 @@ function showCard(show, settings) {
   const links = calendarLinks(show, settings);
   const footer = (firstShow ? '<div style="font:500 14px/1.5 ' + FONT.mono + ';color:' + C.ink + ';margin-bottom:12px">First show: ' + esc(firstShow) + '</div>' : '') +
     (links.length ? links.map(btn).join('') + '<div style="margin-top:4px;font:400 13px/1.5 ' + FONT.body + ';color:' + C.muted + '">' +
-      (links.length > 1 ? 'Both start ' : 'It starts ') + EARLY_MIN + ' minutes before your show and repeats every week this quarter.' +
+      (links.length > 1 ? 'Both start ' + EARLY_MIN + ' minutes before your show and repeat' : 'It starts ' + EARLY_MIN + ' minutes before your show and repeats') + ' every week this quarter.' +
       (links.some(b => /Apple/.test(b[1])) ? ' The Apple one works in Outlook too.' : '') + '</div>' : '');
   return '' +
   '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:2px solid ' + C.brick + ';background:' + C.cream + ';margin:8px 0 8px">' +
