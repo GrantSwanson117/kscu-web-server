@@ -17,9 +17,12 @@ the Colab notebook cell by cell, and the old DJ Email Script.
 - **It tells you when it's stuck.** If it loses access to the sheet, the key stops working
   or the server can't be reached, you get one email, and the page shows a red note.
   If the 10-minute timer stops running, the page says so too.
-- **Welcome emails:** one email per show, to all of its hosts, with a show card (show name,
-  day and time, description from the application, DJ names). Preview any show, send yourself
-  a test, then send them all.
+- **Welcome emails:** one email per show, to all of its hosts, on KSCU letterhead. It has a
+  show card (show name, day and time, description from the application, DJ names, the first
+  show's date) with **Add to Google Calendar** and **Add to Apple Calendar** buttons. Both add
+  a weekly event that starts 5 minutes before the show; the Apple one is a `.ics` file the
+  station server builds from the published schedule (`/calendar.ics`). Preview any show, send
+  yourself a test, then send them all. The images come from `kscu.org/station-kit/email/`.
 
 Only these columns ever leave the sheet: day, time slot, show title, DJ name, email, name,
 and the show description from the application. Card numbers, student IDs and contractor
@@ -133,10 +136,13 @@ itself the first time.
 3. Click **Update kscu.org now**, or just wait: it updates by itself within 10 minutes.
    Then check [kscu.org/schedule](https://kscu.org/schedule/).
 4. Under **Email the DJs their show**:
-   1. Set the first week of shows and your name, and edit the subject, message and
-      sign-off. The orange blocks (show name, DJ first names, show time and so on) change
-      for each show: click one to add it, or drag it in. Edits save by themselves, and
-      **Put back the original wording** undoes them.
+   1. Set the first week of shows, how many weeks of shows there are, and your signature.
+      Then edit the words: subject, preview line, opening, the two bullet lists (Enter starts
+      a new bullet) and the closing note. `**two stars**` around words make them bold. The
+      orange blocks (show name, DJ first names, show time, quarter and so on) change for each
+      show: click one to add it, or drag it in. Edits save by themselves, and **Put back the
+      original wording** undoes them. The letterhead, show card, headings and the "Welcome to
+      The Underground Sound." sign-off are fixed.
    2. Look through a few shows in the preview next to the editor. It follows your edits.
    3. Click **Send me a test**, then **Send to all**.
 5. Leave it. Swaps and fill-ins the Programming Director makes during the quarter go live by

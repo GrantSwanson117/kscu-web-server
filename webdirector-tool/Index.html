@@ -39,8 +39,8 @@
   h2 { font: 600 20px/1.2 "Roboto Condensed", sans-serif; margin: 0; }
   p.hint { margin: 0 0 12px; color: var(--ink-2); }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  input[type=text], input[type=date], textarea { font: inherit; color: inherit; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; width: 100%; transition: border-color .15s ease-out; }
-  input[type=text]:hover, input[type=date]:hover, textarea:hover { border-color: #b6c0ce; }
+  input[type=text], input[type=date], input[type=email], input[type=tel], input[type=number], textarea { font: inherit; color: inherit; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; width: 100%; transition: border-color .15s ease-out; }
+  input:hover, textarea:hover { border-color: #b6c0ce; }
   input:focus, textarea:focus, button:focus-visible, select:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
   textarea { min-height: 150px; resize: vertical; }
   label { display: block; font: 500 13px Roboto, sans-serif; color: var(--ink-2); margin: 16px 0 4px; }
@@ -98,8 +98,17 @@
   .editor { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; transition: border-color .15s ease-out; }
   .editor:hover { border-color: #b6c0ce; }
   .editor:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
-  .editor.multi { min-height: 150px; }
-  #ed-signoff { min-height: 88px; }
+  .editor.multi { min-height: 96px; }
+  .editor.list > div { position: relative; padding-left: 16px; }
+  .editor.list > div + div { margin-top: 8px; }
+  .editor.list > div::before { content: '\2022'; position: absolute; left: 2px; color: var(--ink-3); }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .pair > div { min-width: 0; }
+  .pair > div > label { margin-top: 16px; }
+  fieldset { margin: 16px 0 0; padding: 4px 16px 16px; border: 1px solid var(--line); border-radius: 8px; }
+  legend { padding: 0 6px; font-weight: 500; }
+  .hint.small { margin: 6px 0 0; font-size: 13px; }
+  #ed-closing { min-height: 72px; }
   .editor:empty::before { content: attr(data-placeholder); color: var(--ink-3); }
   .warn-text p { margin: 8px 0 0; font-size: 13px; color: var(--amber); }
   .savebar { justify-content: space-between; margin-top: 8px; }
@@ -111,7 +120,7 @@
   .preview { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
   .preview .meta { padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
   .preview .meta b { color: var(--ink); font-weight: 500; }
-  .preview iframe { width: 100%; height: 560px; border: 0; display: block; }
+  .preview iframe { width: 100%; height: 760px; border: 0; display: block; background: #EDE8E0; }
   select { font: inherit; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; width: 100%; margin-bottom: 10px; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 8px); background: var(--ink); color: #fff; padding: 12px 16px; border-radius: 10px; font-size: 14px; box-shadow: 0 8px 24px rgba(15, 23, 42, .18); opacity: 0; transition: opacity .2s ease-out, transform .2s ease-out; pointer-events: none; max-width: min(90vw, 480px); }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -331,6 +340,7 @@ const FIELDS = [
   ['day', 'show day', 'Monday'],
   ['time', 'show time', '12:00–1:00 PM'],
   ['first_show', 'first show date', 'Monday, January 4'],
+  ['quarter', 'quarter', 'Winter 2027'],
   ['me_name', 'your name', 'the name you typed above'],
 ];
 const FIELD = Object.fromEntries(FIELDS.map(f => [f[0], f]));
@@ -338,7 +348,7 @@ const FIELD = Object.fromEntries(FIELDS.map(f => [f[0], f]));
 const norm = t => String(t).trim().toLowerCase().replace(/[\s-]+/g, '_');
 const ALIAS = {};
 FIELDS.forEach(f => { ALIAS[f[0]] = f[0]; ALIAS[norm(f[1])] = f[0]; });
-Object.assign(ALIAS, { dj_names: 'first_names', names: 'first_names', first_name: 'first_names', name: 'first_names', title: 'show', show_title: 'show', show_name: 'show', timeslot: 'time', my_name: 'me_name', first_week: 'first_show' });
+Object.assign(ALIAS, { dj_names: 'first_names', names: 'first_names', first_name: 'first_names', name: 'first_names', title: 'show', show_title: 'show', show_name: 'show', timeslot: 'time', my_name: 'me_name', first_week: 'first_show', term: 'quarter' });
 const fieldFor = inner => ALIAS[norm(inner)] || null;
 const FIELD_RE = /\{([^{}\n]{1,30})\}/g;
 let lastEditor = null, lastRange = null, saveTimer = null, saveSeq = 0, autoPreviewed = false;
@@ -388,22 +398,28 @@ function upgradeFields(el) {
   if (after) { const r = document.createRange(); r.setStart(after, 0); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
 }
 
+// multi: 'text' for paragraphs, 'list' for one bullet per line (each line its own row with a dot)
 function editorHtml(id, label, text, multi, placeholder) {
+  const body = multi === 'list' ? String(text || '').split('\n').filter(l => l.trim()).map(l => '<div>' + toEditorHtml(l) + '</div>').join('') : toEditorHtml(text);
   return '<label id="lb-' + id + '">' + label + '</label>' +
-    '<div class="editor' + (multi ? ' multi' : ' one') + '" id="ed-' + id + '" contenteditable="true" role="textbox" spellcheck="true"' +
-    (multi ? ' aria-multiline="true"' : '') + ' aria-labelledby="lb-' + id + '" data-placeholder="' + escHtml(placeholder) + '">' + toEditorHtml(text) + '</div>';
+    '<div class="editor' + (multi ? ' multi' : ' one') + (multi === 'list' ? ' list' : '') + '" id="ed-' + id + '" contenteditable="true" role="textbox" spellcheck="true"' +
+    (multi ? ' aria-multiline="true"' : '') + ' aria-labelledby="lb-' + id + '" data-placeholder="' + escHtml(placeholder) + '">' + body + '</div>';
 }
 
 function wireEditor(el) {
-  const multi = el.classList.contains('multi');
+  const multi = el.classList.contains('multi'), list = el.classList.contains('list');
   el.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.preventDefault(); if (multi) document.execCommand('insertLineBreak'); }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (list) document.execCommand('insertParagraph'); // a new bullet
+    else if (multi) document.execCommand('insertLineBreak');
   });
   el.addEventListener('paste', e => {
     e.preventDefault();
     let text = e.clipboardData.getData('text/plain');
     if (!multi) text = text.replace(/\s*\n\s*/g, ' ');
-    document.execCommand('insertText', false, text);
+    if (list) text.split(/\r?\n/).forEach((l, i) => { if (i) document.execCommand('insertParagraph'); if (l) document.execCommand('insertText', false, l); });
+    else document.execCommand('insertText', false, text);
   });
   const copy = (e, cut) => {
     const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return;
@@ -439,7 +455,7 @@ document.addEventListener('selectionchange', () => {
 });
 
 function addField(k) {
-  const ed = lastEditor && document.body.contains(lastEditor) ? lastEditor : $('ed-message');
+  const ed = lastEditor && document.body.contains(lastEditor) ? lastEditor : $('ed-intro');
   ed.focus();
   const s = getSelection(); s.removeAllRanges();
   if (lastRange && ed.contains(lastRange.startContainer)) s.addRange(lastRange);
@@ -449,8 +465,18 @@ function addField(k) {
 
 function dragField(e, k) { e.dataTransfer.setData('text/plain', '{' + k + '}'); e.dataTransfer.effectAllowed = 'copy'; }
 
+// the parts of the letter you can reword, in the order they appear in the email
+const TEXTS = [
+  ['subject', 'Subject', false, 'Type a subject'],
+  ['preheader', 'Preview line (shows after the subject in the inbox)', false, 'One short sentence'],
+  ['intro', 'Opening, above the show card', true, 'Hi {first_names},'],
+  ['firstShow', 'Before your first show (press Enter for a new bullet)', 'list', 'One bullet per line'],
+  ['reminders', 'Every week (press Enter for a new bullet)', 'list', 'One bullet per line'],
+  ['closing', 'Closing note', true, 'A line or two before the sign-off'],
+];
+
 function checkFields() {
-  const all = ['subject', 'message', 'signoff'].map(k => fromEditor($('ed-' + k))).join(' ');
+  const all = TEXTS.map(t => fromEditor($('ed-' + t[0]))).join(' ');
   const unknown = [...new Set((all.match(/\{[^{}\s]*\}/g) || []).filter(x => !FIELD[x.slice(1, -1)]))];
   const notes = [];
   if (unknown.length) notes.push('DJs would see ' + unknown.map(escHtml).join(', ') + ' exactly as typed, since ' + (unknown.length > 1 ? 'they aren\'t' : 'it isn\'t') + ' one of the orange blocks. Use a block from the list instead.');
@@ -481,24 +507,37 @@ function renderEmail() {
   markSteps();
   if (!state.sheet || state.sheet.error) { $('emailBox').innerHTML = '<p class="empty">After step 1, write one welcome email here. Each show gets its own copy with its name, time and DJs filled in.</p>'; return; }
   const s = state.email;
+  const input = (id, label, value, extra) => '<label for="' + id + '">' + label + '</label><input id="' + id + '" value="' + escHtml(value) + '" ' + extra + '>';
   $('emailBox').innerHTML =
     (state.emailsSentAt ? '<div class="banner ok">Sent on ' + escHtml(state.emailsSentAt) + '.</div>' : '') +
     '<div class="cols"><div>' +
-      '<label for="firstWeek">First week of shows (pick any day that week)</label><input type="date" id="firstWeek" value="' + escHtml(s.firstWeek) + '" onchange="scheduleSave()">' +
-      '<label for="myName">Your name, for the sign-off</label><input type="text" id="myName" value="' + escHtml(s.myName) + '" placeholder="First Last" oninput="scheduleSave()">' +
+      '<div class="pair">' +
+        '<div>' + input('firstWeek', 'First week of shows', s.firstWeek, 'type="date" onchange="scheduleSave()"') + '</div>' +
+        '<div>' + input('weeks', 'Weeks of shows', s.weeks, 'type="number" min="1" max="12" step="1" oninput="scheduleSave()"') + '</div>' +
+      '</div>' +
+      '<p class="hint small">Any day in the first week works. The calendar buttons in the email repeat for this many weeks.</p>' +
+      '<fieldset><legend>Your signature</legend>' +
+        '<div class="pair">' +
+          '<div>' + input('myName', 'Name', s.myName, 'type="text" placeholder="First Last" autocomplete="name" oninput="scheduleSave()"') + '</div>' +
+          '<div>' + input('role', 'Role', s.role, 'type="text" placeholder="Web Director" oninput="scheduleSave()"') + '</div>' +
+        '</div>' +
+        '<div class="pair">' +
+          '<div>' + input('sigEmail', 'Email', s.sigEmail, 'type="email" placeholder="Your email (the one this is sent from)" oninput="scheduleSave()"') + '</div>' +
+          '<div>' + input('phone', 'Phone (optional)', s.phone, 'type="tel" oninput="scheduleSave()"') + '</div>' +
+        '</div>' +
+      '</fieldset>' +
       '<div class="blocks" role="group" aria-labelledby="blocksLabel">' +
-        '<p id="blocksLabel"><b>Orange blocks</b> change for each show. Click one to add it where you\'re typing, or drag it into the email. Delete one like any word.</p>' +
+        '<p id="blocksLabel"><b>Orange blocks</b> change for each show. Click one to add it where you\'re typing, or drag it into the email. Delete one like any word. Put <b>**two stars**</b> around words to make them bold.</p>' +
         '<div class="palette">' + FIELDS.map(f => '<button type="button" class="field" draggable="true" data-field="' + f[0] + '" title="For example: ' + escHtml(f[2]) + '" onmousedown="event.preventDefault()" ondragstart="dragField(event,\'' + f[0] + '\')" onclick="addField(\'' + f[0] + '\')">' + escHtml(f[1]) + '</button>').join('') + '</div>' +
       '</div>' +
-      editorHtml('subject', 'Subject', s.subject, false, 'Type a subject') +
-      editorHtml('message', 'Message', s.message, true, 'Type the message') +
-      editorHtml('signoff', 'Sign-off', s.signoff, true, 'See you on the air,') +
+      TEXTS.map(t => editorHtml(t[0], t[1], s[t[0]], t[2], t[3])).join('') +
+      '<p class="hint small">The letterhead, the show card with its calendar buttons, the two headings and the \u201cWelcome to The Underground Sound.\u201d sign-off are part of the design and stay the same.</p>' +
       '<div class="warn-text" id="fieldWarn" aria-live="polite"></div>' +
       '<div class="row savebar"><span class="saved" id="saved" aria-live="polite">Saved</span>' +
       '<button type="button" class="link" onclick="resetText()">Put back the original wording</button></div>' +
     '</div><div id="previewCol"><p class="empty">The preview shows here, one show at a time, and follows your edits.</p>' +
       '<button class="quiet" onclick="previewAll()">Show preview</button></div></div>';
-  ['subject', 'message', 'signoff'].forEach(k => wireEditor($('ed-' + k)));
+  TEXTS.forEach(t => wireEditor($('ed-' + t[0])));
   checkFields();
   if (emails) renderPreview();
   else if (!autoPreviewed && state.keySet) { autoPreviewed = true; quiet('previewEmails', emailSettings()).then(e => { emails = e; renderPreview(); }, showError); }
@@ -522,16 +561,18 @@ function showPreview(p) {
   if (!p || !$('pvFrame')) return;
   $('pvTo').textContent = p.to.join(', ');
   $('pvSubject').textContent = p.subject;
-  $('pvFrame').srcdoc = '<!doctype html><meta charset="utf-8"><body style="margin:0">' + p.html;
+  $('pvFrame').srcdoc = p.html;
 }
 
 function emailSettings() {
-  return { firstWeek: $('firstWeek').value, myName: $('myName').value,
-    subject: fromEditor($('ed-subject')), message: fromEditor($('ed-message')), signoff: fromEditor($('ed-signoff')) };
+  const out = {};
+  ['firstWeek', 'weeks', 'myName', 'role', 'sigEmail', 'phone'].forEach(k => { out[k] = $(k).value.trim(); });
+  TEXTS.forEach(t => { out[t[0]] = fromEditor($('ed-' + t[0])); });
+  return out;
 }
 
 async function resetText() {
-  if (!confirm('Put the subject, message and sign-off back to the original wording? Your edits to them will be lost.')) return;
+  if (!confirm('Put all the wording back to the original? Your edits to the words will be lost. The dates and your signature stay.')) return;
   state.email = await call('resetEmailText');
   const pick = $('pick') ? $('pick').value : null;
   renderEmail();
