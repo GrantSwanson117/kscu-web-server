@@ -116,7 +116,9 @@ After this code is merged into `main`:
 6. Click **Deploy**, then **New deployment**. Choose the type **Web app**, with **Execute as:
    Me** and **Who has access: Only myself**. Click **Deploy** and allow the permissions it
    asks for. It needs to read sheets, send email as you, run every 10 minutes, and reach
-   kscuapi.org.
+   kscuapi.org. Google's prompt says the tool can "see, edit, create and delete" your
+   spreadsheets: Google won't let a script open a sheet from its link with view-only
+   access. The tool only ever reads the schedule columns and never changes the sheet.
 7. Copy the **Web app URL** and bookmark it. That's the tool.
 
 ## Every quarter
@@ -179,7 +181,13 @@ email saying the key was rejected. Once their account is closed, their copy stop
 
 ## If something goes wrong
 
-- **A red note on the page, or a "stuck" email:** it says what failed. Common ones:
+- **A red note on the page, or a "stuck" email:** it says what failed in plain words, and
+  after **Details:** it adds Google's or the server's own message. Copy that part when you
+  ask for help. Common ones:
+  - "Google needs your OK for this tool's permissions": open the Apps Script project, pick
+    `askForPermissions` in the bar at the top, click **Run**, then **Review permissions**, and
+    allow everything it lists. This happens after the tool's code gains a new permission:
+    Google won't ask for it again by itself.
   - The sheet moved or your access changed: ask the Programming Director to share it again.
   - The key was rejected: check `SCHEDULE_SYNC_KEY` matches on both sides.
   - The station server couldn't be reached: it may be restarting. kscu.org keeps its

@@ -18,6 +18,27 @@ const SERVER = 'https://kscuapi.org';
 const SYNC_EVERY_MINUTES = 10;
 const PROPS = PropertiesService.getScriptProperties();
 
+/**
+ * A plain-words error that keeps Google's or the server's own message after "Details:",
+ * so the page shows exactly what went wrong and it can be looked up.
+ */
+function withDetails(message, e) {
+  const raw = String((e && e.message) || e || '').trim();
+  const hint = /permissions are not sufficient|authoriz/i.test(raw)
+    ? ' Google needs your OK for this tool\'s permissions: open the Apps Script project, pick askForPermissions in the bar at the top, click Run, and allow it.'
+    : '';
+  return new Error(message + hint + (raw ? ' Details: ' + raw.slice(0, 400) : ''));
+}
+
+/**
+ * Run this from the Apps Script editor if the page says Google needs your OK. Google asks for
+ * new permissions one at a time and won't ask again by itself after the code adds one.
+ */
+function askForPermissions() {
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
+  console.log('All permissions are allowed. You can close this and use the tool.');
+}
+
 // ---------- page ----------
 
 function doGet() {
@@ -34,7 +55,7 @@ function getState() {
       const ss = SpreadsheetApp.openById(sheetId);
       sheet = { id: sheetId, name: ss.getName(), url: ss.getUrl(), tab: PROPS.getProperty('SHEET_TAB') };
     } catch (e) {
-      sheet = { id: sheetId, error: "Can't open the connected sheet anymore. Was it moved, or did your access change?" };
+      sheet = { id: sheetId, error: withDetails("Can't open the connected sheet anymore. Was it moved, or did your access change?", e).message };
     }
   }
   return {
@@ -60,7 +81,7 @@ function liveStatus() {
     const res = UrlFetchApp.fetch(SERVER + '/schedule/sync', { headers: { Authorization: 'Bearer ' + key }, muteHttpExceptions: true });
     return res.getResponseCode() === 200 ? JSON.parse(res.getContentText()) : { error: res.getResponseCode() };
   } catch (e) {
-    return { error: 'unreachable' };
+    return { error: 'unreachable: ' + String(e && e.message || e).slice(0, 200) };
   }
 }
 
@@ -73,7 +94,7 @@ function connectSheet(urlOrId) {
   try {
     ss = SpreadsheetApp.openById(id);
   } catch (e) {
-    throw new Error("Couldn't open that sheet. Paste the full link, and check you can open it yourself.");
+    throw withDetails("Couldn't open that sheet. Paste the full link, and check you can open it yourself.", e);
   }
   const tab = findScheduleTab(ss);
   if (!tab) throw new Error('No tab in "' + ss.getName() + '" has Day, Timeslot, Show Title, Email, Name and DJ Name columns.');
@@ -202,18 +223,18 @@ function callServer(rows, source, dryRun) {
       muteHttpExceptions: true,
     });
   } catch (e) {
-    throw new Error("Couldn't reach the station server (kscuapi.org). It may be restarting or down. kscu.org keeps its current schedule. Details: " + e.message);
+    throw withDetails("Couldn't reach the station server (kscuapi.org). It may be restarting or down. kscu.org keeps its current schedule.", e);
   }
   const code = res.getResponseCode();
   if (code === 401) throw new Error("The station server didn't accept the secret key. Check SCHEDULE_SYNC_KEY is the same in Script properties and in the server's .env file.");
   if (code === 503) throw new Error("The station server doesn't have SCHEDULE_SYNC_KEY in its .env file yet, or wasn't restarted after it was added.");
   if (code === 422) throw new Error('The station server turned down the sheet as too large or oddly formatted. Check the right tab is connected. Details: ' + res.getContentText().slice(0, 300));
-  if (code >= 500) throw new Error('The station server had a problem (' + code + '). kscu.org keeps its current schedule. Try again in a few minutes.');
+  if (code >= 500) throw new Error('The station server had a problem (' + code + '). kscu.org keeps its current schedule. Try again in a few minutes. Details: ' + res.getContentText().slice(0, 300));
   if (code !== 200) throw new Error('The station server answered ' + code + ': ' + res.getContentText().slice(0, 300));
   try {
     return JSON.parse(res.getContentText());
   } catch (e) {
-    throw new Error('The station server sent back something unexpected. Is kscuapi.org pointing at the right server?');
+    throw new Error('The station server sent back something unexpected. Is kscuapi.org pointing at the right server? Details: ' + res.getContentText().slice(0, 200));
   }
 }
 
