@@ -14,7 +14,13 @@
   body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 Roboto, system-ui, sans-serif; }
   ::selection { background: #cbd5e1; color: var(--ink); }
   .num, .chip, .mono { font-variant-numeric: tabular-nums; }
-  .wrap { max-width: 820px; margin: 0 auto; padding: 32px 20px 64px; }
+  .wrap { max-width: 1760px; margin: 0 auto; padding: 28px 32px 64px; }
+  @media (max-width: 640px) { .wrap { padding: 20px 12px 48px; } }
+  /* steps 1 and 2 side by side on wide screens; step 3 gets the whole width */
+  .top { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
+  .top > section { margin-bottom: 16px; }
+  @media (max-width: 1099px) { .top { grid-template-columns: 1fr; gap: 0; } }
+  #help { max-width: 960px; }
   header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
   header img { height: 28px; width: auto; display: block; }
   header .rule { width: 1px; height: 24px; background: var(--line); }
@@ -83,10 +89,13 @@
   .banner.err { background: var(--red-wash); color: var(--red); }
   .banner.ok { background: var(--green-wash); color: var(--green); }
   .banner.note { background: var(--amber-wash); color: var(--amber); }
-  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-  @media (min-width: 761px) { #previewCol { position: sticky; top: 16px; align-self: start; } }
-  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
-  .blocks { margin: 20px 0 4px; }
+  .cols { display: grid; gap: 24px 32px; align-items: start; grid-template-columns: 320px minmax(0, 1fr) 660px; grid-template-areas: "set words prev"; }
+  .setcol { grid-area: set; } .wordcol { grid-area: words; } #previewCol { grid-area: prev; position: sticky; top: 16px; }
+  .setcol .pair.sig { grid-template-columns: 1fr; }
+  @media (max-width: 1439px) { .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "set prev" "words prev"; } .setcol .pair.sig { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 899px) { .cols { grid-template-columns: 1fr; grid-template-areas: "set" "words" "prev"; } #previewCol { position: static; } }
+  .blocks { margin: 0 0 4px; }
+  .setcol .blocks { margin-top: 20px; }
   .blocks p { margin: 0 0 8px; font-size: 13px; color: var(--ink-2); }
   .blocks p b { color: var(--ink); font-weight: 500; }
   .palette { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; background: var(--paper); border-radius: 10px; }
@@ -120,7 +129,8 @@
   .preview { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
   .preview .meta { padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--ink-2); }
   .preview .meta b { color: var(--ink); font-weight: 500; }
-  .preview iframe { width: 100%; height: 760px; border: 0; display: block; background: #EDE8E0; }
+  .sendrow .hint.small { margin: 0; flex-basis: 100%; }
+  .preview iframe { width: 100%; height: max(560px, calc(100vh - 260px)); border: 0; display: block; background: #EDE8E0; }
   select { font: inherit; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; width: 100%; margin-bottom: 10px; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 8px); background: var(--ink); color: #fff; padding: 12px 16px; border-radius: 10px; font-size: 14px; box-shadow: 0 8px 24px rgba(15, 23, 42, .18); opacity: 0; transition: opacity .2s ease-out, transform .2s ease-out; pointer-events: none; max-width: min(90vw, 480px); }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -171,6 +181,7 @@
 
   <div id="setup"></div>
 
+  <div class="top">
   <section id="s1">
     <div class="step"><b>1</b><h2>Connect this quarter's schedule</h2></div>
     <div id="sheetBox"></div>
@@ -180,6 +191,7 @@
     <div class="step"><b>2</b><h2>Put it on kscu.org</h2></div>
     <div id="syncBox"></div>
   </section>
+  </div>
 
   <section id="s3">
     <div class="step"><b>3</b><h2>Email the DJs their show</h2></div>
@@ -510,28 +522,29 @@ function renderEmail() {
   const input = (id, label, value, extra) => '<label for="' + id + '">' + label + '</label><input id="' + id + '" value="' + escHtml(value) + '" ' + extra + '>';
   $('emailBox').innerHTML =
     (state.emailsSentAt ? '<div class="banner ok">Sent on ' + escHtml(state.emailsSentAt) + '.</div>' : '') +
-    '<div class="cols"><div>' +
+    '<div class="cols"><div class="setcol">' +
       '<div class="pair">' +
         '<div>' + input('firstWeek', 'First week of shows', s.firstWeek, 'type="date" onchange="scheduleSave()"') + '</div>' +
         '<div>' + input('weeks', 'Weeks of shows', s.weeks, 'type="number" min="1" max="12" step="1" oninput="scheduleSave()"') + '</div>' +
       '</div>' +
       '<p class="hint small">Any day in the first week works. The calendar buttons in the email repeat for this many weeks.</p>' +
       '<fieldset><legend>Your signature</legend>' +
-        '<div class="pair">' +
+        '<div class="pair sig">' +
           '<div>' + input('myName', 'Name', s.myName, 'type="text" placeholder="First Last" autocomplete="name" oninput="scheduleSave()"') + '</div>' +
           '<div>' + input('role', 'Role', s.role, 'type="text" placeholder="Web Director" oninput="scheduleSave()"') + '</div>' +
         '</div>' +
-        '<div class="pair">' +
+        '<div class="pair sig">' +
           '<div>' + input('sigEmail', 'Email', s.sigEmail, 'type="email" placeholder="Your email (the one this is sent from)" oninput="scheduleSave()"') + '</div>' +
           '<div>' + input('phone', 'Phone (optional)', s.phone, 'type="tel" oninput="scheduleSave()"') + '</div>' +
         '</div>' +
       '</fieldset>' +
+      '<p class="hint small">The letterhead, the show card with its calendar buttons, the two headings and the \u201cWelcome to The Underground Sound.\u201d sign-off are part of the design and stay the same.</p>' +
+    '</div><div class="wordcol">' +
       '<div class="blocks" role="group" aria-labelledby="blocksLabel">' +
         '<p id="blocksLabel"><b>Orange blocks</b> change for each show. Click one to add it where you\'re typing, or drag it into the email. Delete one like any word. Put <b>**two stars**</b> around words to make them bold.</p>' +
         '<div class="palette">' + FIELDS.map(f => '<button type="button" class="field" draggable="true" data-field="' + f[0] + '" title="For example: ' + escHtml(f[2]) + '" onmousedown="event.preventDefault()" ondragstart="dragField(event,\'' + f[0] + '\')" onclick="addField(\'' + f[0] + '\')">' + escHtml(f[1]) + '</button>').join('') + '</div>' +
       '</div>' +
       TEXTS.map(t => editorHtml(t[0], t[1], s[t[0]], t[2], t[3])).join('') +
-      '<p class="hint small">The letterhead, the show card with its calendar buttons, the two headings and the \u201cWelcome to The Underground Sound.\u201d sign-off are part of the design and stay the same.</p>' +
       '<div class="warn-text" id="fieldWarn" aria-live="polite"></div>' +
       '<div class="row savebar"><span class="saved" id="saved" aria-live="polite">Saved</span>' +
       '<button type="button" class="link" onclick="resetText()">Put back the original wording</button></div>' +
@@ -550,10 +563,10 @@ function renderPreview() {
     '<label for="pick">Preview for</label>' +
     '<div class="row"><select id="pick" class="grow" onchange="pickShow()">' + e.list.map(x => '<option value="' + x.i + '">' + escHtml(x.label) + '</option>').join('') + '</select>' +
     '<button class="quiet" onclick="previewAll()" title="Read the sheet again">Refresh</button></div>' +
-    '<div class="preview"><div class="meta">To <b id="pvTo"></b><br>Subject <b id="pvSubject"></b></div><iframe id="pvFrame" title="Email preview" sandbox="allow-popups"></iframe></div>' +
-    '<p class="hint" style="margin:12px 0 8px;font-size:13px">Send yourself a test first. Nothing goes to DJs until you click the dark button.</p>' +
-    '<div class="row"><button class="quiet" onclick="test()">Send me a test</button>' +
-    '<button onclick="sendAll()">Send to all ' + e.count + ' shows (' + e.people + ' DJs)</button></div>';
+    '<div class="row sendrow"><button class="quiet" onclick="test()">Send me a test</button>' +
+    '<button onclick="sendAll()">Send to all ' + e.count + ' shows (' + e.people + ' DJs)</button>' +
+    '<span class="hint small">Send yourself a test first. Nothing goes to DJs until you click the dark button.</span></div>' +
+    '<div class="preview"><div class="meta">To <b id="pvTo"></b><br>Subject <b id="pvSubject"></b></div><iframe id="pvFrame" title="Email preview" sandbox="allow-popups"></iframe></div>';
   showPreview(e.first);
 }
 
