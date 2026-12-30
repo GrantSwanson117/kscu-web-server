@@ -374,10 +374,16 @@ function resetEmailText() {
  * One saved copy of the wording. What you type is the draft, kept as you go.
  * "Save wording" copies the draft into this slot (replacing what was there),
  * and "Go back to saved" copies the slot back over the draft.
- * Until the first save the slot holds KSCU's original wording.
+ * Until the first save the slot holds the wording as it was when the slot was made.
  */
 function getWordingSlot() {
-  const saved = JSON.parse(PROPS.getProperty('EMAIL_WORDING_SLOT') || 'null');
+  let saved = JSON.parse(PROPS.getProperty('EMAIL_WORDING_SLOT') || 'null');
+  if (!saved) { // first time: the wording as it is now becomes the saved copy
+    const s = getEmailSettings();
+    saved = { savedAt: null };
+    EMAIL_TEXT_KEYS.forEach(k => { saved[k] = s[k]; });
+    PROPS.setProperty('EMAIL_WORDING_SLOT', JSON.stringify(saved));
+  }
   const text = {};
   EMAIL_TEXT_KEYS.forEach(k => { text[k] = saved && saved[k] !== undefined ? saved[k] : EMAIL_DEFAULTS[k]; });
   return { text: text, savedAt: saved ? saved.savedAt || null : null };
