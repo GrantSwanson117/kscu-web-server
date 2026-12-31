@@ -89,6 +89,10 @@
   .banner.err { background: var(--red-wash); color: var(--red); }
   .banner.ok { background: var(--green-wash); color: var(--green); }
   .banner.note { background: var(--amber-wash); color: var(--amber); }
+  .banner.spotify { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .banner.spotify span { flex: 1; min-width: 260px; }
+  .spotify-ok { margin-bottom: 16px; flex-wrap: nowrap; }
+  .spotify-ok > span:nth-child(2) { flex: 1; min-width: 0; color: var(--ink-2); }
   .cols { display: grid; gap: 24px 32px; align-items: start; grid-template-columns: 320px minmax(0, 1fr) 660px; grid-template-areas: "set words prev"; }
   .setcol { grid-area: set; } .wordcol { grid-area: words; } #previewCol { grid-area: prev; position: sticky; top: 16px; }
   .setcol .pair.sig { grid-template-columns: 1fr; }
@@ -198,6 +202,7 @@
       <dt>Warnings (yellow)</dt><dd>Worth fixing, but nothing is blocked, for example a show with no email for its recordings.</dd>
       <dt>Fixed automatically</dt><dd>Small mistakes this page fixed for you, like a wrong dash in a time. Tell the PD if a fix looks wrong.</dd>
       <dt>Pause updates</dt><dd>Stops changes on the sheet from reaching kscu.org until you resume. Useful while the PD is mid-edit.</dd>
+      <dt>Spotify</dt><dd>kscu.org shows what's playing through the station's Spotify account. Spotify ends that sign-in every six months, so you get an email two weeks before. Click Reconnect Spotify and sign in with the station's account.</dd>
       <dt>Something broke</dt><dd>You get an email, and a red note shows up here saying what happened and what to do.</dd>
     </dl>
     <p class="hint">Leaving the role? Follow "Handing over" in the <a href="https://github.com/GrantSwanson117/kscu-web-server/blob/main/webdirector-tool/README.md" target="_blank" rel="noopener">setup guide</a>, so the schedule keeps updating after your account closes.</p>
@@ -205,6 +210,7 @@
   </section>
 
   <div id="setup"></div>
+  <div id="spotifyBox"></div>
 
   <div class="top">
   <section id="s1">
@@ -306,8 +312,35 @@ function render() {
       '<label for="sheetUrl">Schedule sheet link</label>' +
       '<div class="row"><input type="text" id="sheetUrl" class="grow" placeholder="https://docs.google.com/spreadsheets/d/..." onkeydown="if (event.key === \'Enter\') connect()"><button onclick="connect()">Connect</button></div>';
   }
+  renderSpotify();
   renderSync();
   renderEmail();
+}
+
+// kscu.org's song info needs the station's Spotify sign-in, which Spotify ends every six months.
+function renderSpotify() {
+  const sp = state.spotify;
+  if (!sp) { $('spotifyBox').innerHTML = ''; return; }
+  if (sp.error) {
+    $('spotifyBox').innerHTML = sp.error === 404 ? '' :
+      '<p class="hint">Couldn\'t check kscu.org\'s Spotify sign-in (' + escHtml(sp.error) + ').</p>';
+    return;
+  }
+  const btn = (cls) => '<button class="' + cls + '" type="button" onclick="window.open(' + escHtml(JSON.stringify(sp.sign_in_url)) + ', \'_blank\', \'noopener\')">Reconnect Spotify</button>';
+  const who = sp.account ? ' as <b>' + escHtml(sp.account) + '</b>' : '';
+  const due = sp.expires_at ? new Date(sp.expires_at).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+  const how = ' Click Reconnect Spotify and sign in with the station\'s Spotify account.';
+  let html;
+  if (!sp.connected) {
+    html = '<div class="banner err spotify"><span><b>kscu.org lost its Spotify sign-in</b>, so it can\'t show what\'s playing.' + how + '</span>' + btn('') + '</div>';
+  } else if (sp.days_left === null) {
+    html = '<div class="banner note spotify"><span>kscu.org is signed in to Spotify' + who + ', but this page doesn\'t know when that runs out (Spotify ends sign-ins after six months). Reconnect once so it can count down and remind you.</span>' + btn('') + '</div>';
+  } else if (sp.days_left <= 14) {
+    html = '<div class="banner note spotify"><span>kscu.org\'s Spotify sign-in runs out on <b>' + escHtml(due) + '</b>.' + how + '</span>' + btn('') + '</div>';
+  } else {
+    html = '<div class="status spotify-ok"><span class="dot"></span><span>Spotify signed in' + who + ' until ' + escHtml(due) + '. You\'ll get an email two weeks before.</span>' + btn('quiet') + '</div>';
+  }
+  $('spotifyBox').innerHTML = html;
 }
 
 function renderSync() {

@@ -17,6 +17,10 @@ the Colab notebook cell by cell, and the old DJ Email Script.
 - **It tells you when it's stuck.** If it loses access to the sheet, the key stops working
   or the server can't be reached, you get one email, and the page shows a red note.
   If the 10-minute timer stops running, the page says so too.
+- **Spotify sign-in reminders.** kscu.org shows what's playing through the station's Spotify
+  account, and since July 2026 Spotify ends that sign-in every six months. The page shows when
+  it runs out, emails you two weeks and three days before (and if it ever does run out), and
+  has a **Reconnect Spotify** button. See [Spotify, twice a year](#spotify-twice-a-year).
 - **Welcome emails:** one email per show, to all of its hosts, on KSCU letterhead. It has a
   show card (show name, day and time, description from the application, DJ names, the first
   show's date) with **Add to Google Calendar** and **Add to Apple Calendar** buttons. Both add
@@ -154,6 +158,28 @@ itself the first time.
    3. Click **Send me a test**, then **Send to all**.
 5. Leave it. Swaps and fill-ins the Programming Director makes during the quarter go live by
    themselves. Use **Pause updates** if a change shouldn't go out yet.
+
+## Spotify, twice a year
+
+Spotify ends every sign-in six months after it's made, and refreshing it doesn't help
+([Spotify's announcement](https://developer.spotify.com/blog/2026-06-18-refresh-token-expiration)).
+Someone has to sign in again, so the server and this page make it one click:
+
+1. The page shows **Spotify signed in as … until (date)**. Two weeks and three days before
+   that date you get an email, and the line turns yellow.
+2. Click **Reconnect Spotify** and sign in with the station's Spotify account. That's it: the
+   server saves the new sign-in in `data/spotify.json` and uses it right away, with no restart.
+
+Only the account kscu.org already uses is accepted. If you're signed in to Spotify as yourself,
+the page says so and changes nothing; log out at spotify.com/logout and try again.
+
+The reminders come from the 10-minute timer, so they only arrive while a schedule sheet is
+connected. `spotifyGetRefreshToken.py` still works as a backup.
+
+**One-time setup** (already done if the button works): in the
+[Spotify developer dashboard](https://developer.spotify.com/dashboard), open the KSCU app, click
+**Edit settings**, add `https://kscuapi.org/spotify/callback` under **Redirect URIs**, and save.
+Then click **Reconnect Spotify** once, so the page knows when the six months started.
 
 ## Handing over to the next web director
 

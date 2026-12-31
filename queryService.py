@@ -3,6 +3,7 @@ import sqlite3
 from datetime import datetime
 from urllib import response
 import formatDB
+import spotifyAuth
 import random
 import os
 from datetime import datetime
@@ -51,13 +52,19 @@ class QueryService:
         return datetime.now().weekday()
          
     async def getAccessToken(self):
-        if hasattr(self, "activeToken") and self.activeToken: return self.activeToken
+        # The refresh token can change while running: a reconnect from the Web Director tool
+        # (spotifyAuth.py) saves a new one, and then the old access token is dropped here.
+        refreshToken = spotifyAuth.refreshToken() or self.refreshToken
+        if getattr(self, "activeToken", None) and getattr(self, "tokenFrom", None) == refreshToken:
+            return self.activeToken
+        if spotifyAuth.isDead(refreshToken):
+            raise RuntimeError("Spotify sign-in has run out. Reconnect it from the Web Director tool.")
 
         response = await self.client.post(
             self.tokenURL,
             data={
                 "grant_type": "refresh_token",
-                "refresh_token": self.refreshToken,
+                "refresh_token": refreshToken,
                 "client_id": self.clientID,
                 "client_secret": self.clientSecret,
             },
@@ -65,6 +72,8 @@ class QueryService:
 
         if response.status_code != 200:
             print(f"SYSTEM: Token refresh failed ({response.status_code}): {response.text}")
+            if response.status_code == 400 and "invalid_grant" in response.text:
+                spotifyAuth.markDead(refreshToken, response.text)   # stop asking until someone reconnects
             raise RuntimeError(f"Spotify token refresh failed: {response.status_code}")
 
         data = response.json()
@@ -73,6 +82,8 @@ class QueryService:
         if not access_token:
             raise RuntimeError(f"Spotify token response missing access_token: {data}")
 
+        spotifyAuth.saveRotated(refreshToken, data.get("refresh_token"))
+        self.tokenFrom = refreshToken
         self.activeToken = access_token
         asyncio.create_task(self.expireToken(3000))
 
