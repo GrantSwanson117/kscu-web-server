@@ -16,6 +16,7 @@
 
 const SERVER = 'https://kscuapi.org';
 const SYNC_EVERY_MINUTES = 10;
+const SPOTIFY_ALSO_EMAIL = 'tech@kscu.org';   // Spotify reminders go here as well as to whoever runs the tool
 const PROPS = PropertiesService.getScriptProperties();
 
 /**
@@ -117,7 +118,7 @@ function remindSpotify() {
   PROPS.setProperty('SPOTIFY_REMINDED', sent);
   const due = sp.expires_at ? new Date(sp.expires_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : '';
   MailApp.sendEmail({
-    to: Session.getEffectiveUser().getEmail(),
+    to: Session.getEffectiveUser().getEmail() + ',' + SPOTIFY_ALSO_EMAIL,
     subject: stage === 'out' ? 'KSCU: kscu.org lost its Spotify sign-in' : 'KSCU: sign in to Spotify again by ' + due,
     body: (stage === 'out'
       ? 'kscu.org can\'t show what\'s playing until someone signs in to the station\'s Spotify account again. Spotify ends every sign-in after six months.'

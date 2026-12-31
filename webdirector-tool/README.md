@@ -19,7 +19,7 @@ the Colab notebook cell by cell, and the old DJ Email Script.
   If the 10-minute timer stops running, the page says so too.
 - **Spotify sign-in reminders.** kscu.org shows what's playing through the station's Spotify
   account, and since July 2026 Spotify ends that sign-in every six months. The page shows when
-  it runs out, emails you two weeks and three days before (and if it ever does run out), and
+  it runs out, emails you and tech@kscu.org two weeks and three days before (and if it ever does run out), and
   has a **Reconnect Spotify** button. See [Spotify, twice a year](#spotify-twice-a-year).
 - **Welcome emails:** one email per show, to all of its hosts, on KSCU letterhead. It has a
   show card (show name, day and time, description from the application, DJ names, the first
@@ -166,7 +166,8 @@ Spotify ends every sign-in six months after it's made, and refreshing it doesn't
 Someone has to sign in again, so the server and this page make it one click:
 
 1. The page shows **Spotify signed in as … until (date)**. Two weeks and three days before
-   that date you get an email, and the line turns yellow.
+   that date you and tech@kscu.org get an email, and the line turns yellow. To change that
+   second address, edit `SPOTIFY_ALSO_EMAIL` at the top of `Code.gs`.
 2. Click **Reconnect Spotify** and sign in with the station's Spotify account. That's it: the
    server saves the new sign-in in `data/spotify.json` and uses it right away, with no restart.
 
