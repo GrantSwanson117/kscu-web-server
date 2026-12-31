@@ -14,6 +14,7 @@ from showRecorder import ShowRecorder
 from playLog import PlayLog
 import scheduleSync
 import calendarFeed
+import spotifyAuth
 
 load_dotenv()
 
@@ -65,6 +66,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan = lifespan)
 app.include_router(scheduleSync.router)  # POST /schedule/sync, for the Web Director tool
 app.include_router(calendarFeed.router)  # GET /calendar.ics, the welcome email's Apple Calendar button
+app.include_router(spotifyAuth.router)   # /spotify/status, /start, /callback: reconnect Spotify from the Web Director tool
 
 Instrumentator().instrument(app).expose(app)
 

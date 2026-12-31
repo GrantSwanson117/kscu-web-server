@@ -67,6 +67,7 @@ function getState() {
     lastRun: PROPS.getProperty('LAST_RUN'),
     lastFailure: PROPS.getProperty('LAST_FAILURE'),
     live: liveStatus(),
+    spotify: spotifyStatus(),
     email: getEmailSettings(),
     wording: getWordingSlot(),
     format: EMAIL_FORMAT,
@@ -85,6 +86,45 @@ function liveStatus() {
   } catch (e) {
     return { error: 'unreachable: ' + String(e && e.message || e).slice(0, 200) };
   }
+}
+
+/**
+ * Whether kscu.org is still signed in to the station's Spotify account (it shows the songs).
+ * Since July 2026 Spotify ends every sign-in after six months, so someone has to sign in again
+ * twice a year. The server counts down; this page shows a Reconnect Spotify button.
+ */
+function spotifyStatus() {
+  const key = PROPS.getProperty('SCHEDULE_SYNC_KEY');
+  if (!key) return null;
+  try {
+    const res = UrlFetchApp.fetch(SERVER + '/spotify/status', { headers: { Authorization: 'Bearer ' + key }, muteHttpExceptions: true });
+    return res.getResponseCode() === 200 ? JSON.parse(res.getContentText()) : { error: res.getResponseCode() };
+  } catch (e) {
+    return { error: 'unreachable: ' + String(e && e.message || e).slice(0, 200) };
+  }
+}
+
+/** From the 10-minute timer, a few times a day: email once two weeks out, once three days out, and once if it ran out. */
+function remindSpotify() {
+  const last = Number(PROPS.getProperty('SPOTIFY_CHECKED_AT') || 0);
+  if (Date.now() - last < 6 * 60 * 60 * 1000) return;
+  PROPS.setProperty('SPOTIFY_CHECKED_AT', String(Date.now()));
+  const sp = spotifyStatus();
+  if (!sp || sp.error) return;   // server unreachable: the schedule check already says so
+  const stage = !sp.connected ? 'out' : sp.days_left !== null && sp.days_left <= 3 ? '3' : sp.days_left !== null && sp.days_left <= 14 ? '14' : '';
+  const sent = stage + ':' + (sp.authorized_at || '');
+  if (!stage || PROPS.getProperty('SPOTIFY_REMINDED') === sent) return;
+  PROPS.setProperty('SPOTIFY_REMINDED', sent);
+  const due = sp.expires_at ? new Date(sp.expires_at).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : '';
+  MailApp.sendEmail({
+    to: Session.getEffectiveUser().getEmail(),
+    subject: stage === 'out' ? 'KSCU: kscu.org lost its Spotify sign-in' : 'KSCU: sign in to Spotify again by ' + due,
+    body: (stage === 'out'
+      ? 'kscu.org can\'t show what\'s playing until someone signs in to the station\'s Spotify account again. Spotify ends every sign-in after six months.'
+      : 'Spotify ends every sign-in after six months, and kscu.org\'s runs out on ' + due + '. After that the site stops showing what\'s playing.') +
+      '\n\nTo fix it (about a minute): open the Web Director tool, click Reconnect Spotify, and sign in with the station\'s Spotify account' +
+      (sp.account ? ' (' + sp.account + ')' : '') + '.\n\n' + ScriptApp.getService().getUrl(),
+  });
 }
 
 // ---------- 1. connect ----------
@@ -269,6 +309,7 @@ function rowsHash(rows) {
 
 /** Runs every 10 minutes. */
 function autoSync() {
+  try { remindSpotify(); } catch (e) { console.error(e); }   // never let this stop the schedule
   if (PROPS.getProperty('PAUSED') === 'true' || !PROPS.getProperty('SHEET_ID')) return;
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return;
