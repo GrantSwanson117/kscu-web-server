@@ -1,5 +1,5 @@
 """
-GET /calendar.ics?show=<title>&from=YYYY-MM-DD&weeks=10
+GET /calendar.ics?show=<title>&from=YYYY-MM-DD&weeks=10[&days=wednesday,sunday]
 
 A calendar file for one show, for Apple Calendar and Outlook. The DJ welcome email links here
 ("Add to Apple Calendar"). Days and times come from the published schedule, not from the link,
@@ -8,6 +8,10 @@ so the link can only ever describe a show that is really on the air.
 Each weekly slot becomes one repeating event that starts a few minutes before the show, so the
 DJ has time to get to the studio for the handover. A show that runs past midnight is stored as
 two rows (to 12:00 AM, then from 12:00 AM the next day) and comes out as one event.
+
+Two different shows can share a title (Wednesday "After Hours" and Sunday "After Hours" by other
+DJs). The welcome email adds `days` with the days of its own show, so each DJ only gets their slots.
+Links without `days` still get every slot with that title.
 """
 import re
 import sqlite3
@@ -33,8 +37,9 @@ VTIMEZONE = [
 router = APIRouter()
 
 
-def showSlots(dbPath: str, title: str):
-    """[(day, start, end)] in minutes for one show; end may pass 1440 when it runs past midnight."""
+def showSlots(dbPath: str, title: str, days=None):
+    """[(day, start, end)] in minutes for one show; end may pass 1440 when it runs past midnight.
+    `days` keeps only slots that start on those days (after joining past-midnight halves)."""
     with sqlite3.connect(dbPath) as conn:
         rows = conn.execute('SELECT "day", "start_time", "end_time" FROM shows WHERE "show_title" = ?', (title,)).fetchall()
     slots = []
@@ -52,7 +57,7 @@ def showSlots(dbPath: str, title: str):
             nextDay[0][2] = 1440 + slot[2]      # 10 PM-12 AM Thursday + 12-1 AM Friday
         else:
             merged.append(slot)
-    return [(DAYS[d], s, e) for d, s, e in merged]
+    return [(DAYS[d], s, e) for d, s, e in merged if not days or DAYS[d] in days]
 
 
 def escape(text: str) -> str:
@@ -93,8 +98,10 @@ def buildCalendar(title: str, slots, first: date, weeks: int) -> str:
 @router.get("/calendar.ics")
 def showCalendar(show: str = Query(..., min_length=1, max_length=200),
                  start: date = Query(..., alias="from"),
-                 weeks: int = Query(10, ge=1, le=12)):
-    slots = showSlots(scheduleSync.LIVE_DB, show.strip())
+                 weeks: int = Query(10, ge=1, le=12),
+                 days: str = Query("", max_length=100)):
+    wanted = {d.strip().lower() for d in days.split(",") if d.strip()} & set(DAYS)
+    slots = showSlots(scheduleSync.LIVE_DB, show.strip(), wanted)
     if not slots:
         raise HTTPException(404, f'"{show}" is not on the current schedule.')
     name = re.sub(r"[^A-Za-z0-9]+", "-", show).strip("-").lower() or "kscu-show"
