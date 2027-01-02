@@ -599,9 +599,9 @@ function rich(text) {
 function plainText(text) {
   return String(text).replace(FORMAT_RE, '$2').replace(/\*\*(.+?)\*\*/g, '$1');
 }
-function paras(text, lead) {
-  return rich(text).split(/\n\s*\n+/).filter(p => p.trim()).map((p, i) => '<p style="margin:0 0 16px;font:400 16px/1.65 ' + FONT.body + ';color:' + C.text +
-    (lead && i === 1 ? ';font-size:19px;line-height:1.5;color:' + C.ink : '') + '">' + p.replace(/\n/g, '<br>') + '</p>').join('');
+function paras(text) {
+  return rich(text).split(/\n\s*\n+/).filter(p => p.trim()).map(p => '<p style="margin:0 0 16px;font:400 16px/1.65 ' + FONT.body + ';color:' + C.text + '">' +
+    p.replace(/\n/g, '<br>') + '</p>').join('');
 }
 function heading(text) {
   return '<p style="margin:36px 0 12px;font:600 18px/1.3 ' + FONT.body + ';color:' + C.ink + '">' + esc(text) + '</p>';
@@ -721,7 +721,7 @@ function emailHtml(raw, s) {
   '<img src="' + EMAIL_ASSETS + 'kscu-welcome-confetti.gif" width="598" height="179" alt="KSCU 103.3 FM" style="display:block;width:100%;height:auto;border:0"></td></tr>' +
   // the letter
   '<tr><td class="px" style="padding:36px 36px 28px">' +
-  paras(f(s.intro), true) +
+  paras(f(s.intro)) +
   '<div style="height:4px;font-size:0;line-height:0">&nbsp;</div>' + showCard(show, s) +
   (before.length ? heading('Before your first show') + bullets(before) : '') +
   (weekly.length ? heading('Every week') + bullets(weekly) : '') +
