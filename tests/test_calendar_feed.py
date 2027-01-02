@@ -21,6 +21,9 @@ def client(tmp_path, monkeypatch):
             ("friday", "Late Night Static", "Moth", 0, 60),            # and on to 1 AM
             ("monday", "Prosperidad", "DJ Piedra", 420, 480),
             ("wednesday", "Prosperidad", "DJ Piedra", 420, 480),
+            ("wednesday", "After Hours", "DJ Skye", 1260, 1320),      # two shows, one title
+            ("saturday", "After Hours", "cbee", 1380, 0),
+            ("sunday", "After Hours", "cbee", 0, 60),
         ])
     monkeypatch.setattr(scheduleSync, "LIVE_DB", str(db))
     app = FastAPI()
@@ -53,3 +56,12 @@ def test_only_real_shows(client):
     assert client.get("/calendar.ics", params={"show": "Not A Show", "from": "2027-01-04"}).status_code == 404
     assert client.get("/calendar.ics", params={"show": "Prosperidad", "from": "soon"}).status_code == 422
     assert client.get("/calendar.ics", params={"show": "Prosperidad", "from": "2027-01-04", "weeks": 99}).status_code == 422
+
+
+def test_days_keeps_one_show_of_a_shared_title(client):
+    base = {"show": "After Hours", "from": "2027-01-04", "weeks": 10}
+    assert events(client.get("/calendar.ics", params=base).text) == 2
+    wed = client.get("/calendar.ics", params={**base, "days": "wednesday"}).text
+    assert events(wed) == 1 and "20270106T205500" in wed
+    sat = client.get("/calendar.ics", params={**base, "days": "Saturday"}).text
+    assert events(sat) == 1 and "DTEND;TZID=America/Los_Angeles:20270110T010000" in sat   # still joined past midnight

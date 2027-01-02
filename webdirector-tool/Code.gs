@@ -466,17 +466,27 @@ function prettySlot(timeslot) {
  * (fill-ins and Blocked rows dropped, DJ names filled in, past-midnight shows split), so
  * the emails match what kscu.org shows. A show on more than one slot gets one email
  * listing every slot, and a past-midnight show is joined back into one slot.
+ * Two slots are the same show only if both the title and the hosts match, so two
+ * different shows that happen to share a name ("After Hours") each get their own email.
  */
 function showsForEmail() {
   const data = readRows();
   const report = callServer(data.rows, data.source, true);
-  const shows = {};
+  // first each slot with its hosts, then slots with the same title and the same hosts become one show
+  const slots = {};
   report.rows.forEach((r, n) => {
-    const key = r.show_title.toLowerCase();
-    const s = shows[key] = shows[key] || { title: r.show_title, slots: [], hosts: [], description: '', n: n };
-    if (!s.slots.some(x => x.day === r.day && x.timeslot === r.timeslot)) s.slots.push({ day: r.day, timeslot: r.timeslot });
-    if (r.email && !s.hosts.some(h => h.email === r.email)) s.hosts.push({ email: r.email, name: r.name, dj: r.dj_name });
-    if (!s.description && r.description) s.description = r.description;
+    const key = [r.show_title.toLowerCase(), r.day, r.timeslot].join('|');
+    const x = slots[key] = slots[key] || { title: r.show_title, day: r.day, timeslot: r.timeslot, hosts: [], description: '', n: n };
+    if (r.email && !x.hosts.some(h => h.email === r.email)) x.hosts.push({ email: r.email, name: r.name, dj: r.dj_name });
+    if (!x.description && r.description) x.description = r.description;
+  });
+  const shows = {};
+  Object.keys(slots).map(k => slots[k]).forEach(x => {
+    const key = x.title.toLowerCase() + '|' + x.hosts.map(h => h.email.toLowerCase()).sort().join(',');
+    const s = shows[key] = shows[key] || { title: x.title, slots: [], hosts: x.hosts, description: '', n: x.n };
+    s.slots.push({ day: x.day, timeslot: x.timeslot });
+    if (!s.description && x.description) s.description = x.description;
+    s.n = Math.min(s.n, x.n);
   });
   return Object.keys(shows).map(k => shows[k]).filter(s => s.hosts.length).map(s => {
     s.slots.sort((a, b) => DAY_ORDER.indexOf(a.day.toLowerCase()) - DAY_ORDER.indexOf(b.day.toLowerCase()));
@@ -655,7 +665,10 @@ function googleCalendarUrl(show, slot, settings) {
 /** Apple Calendar (and Outlook): a .ics the station server builds from the published schedule. */
 function appleCalendarUrl(show, settings) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(settings.firstWeek || '')) return '';
-  return 'https://kscuapi.org/calendar.ics?show=' + encodeURIComponent(show.title) + '&from=' + settings.firstWeek + '&weeks=' + weeksOf(settings);
+  // days, so a show that shares its title with another one only gets its own slots
+  const days = show.slots.map(s => String(s.day).toLowerCase()).filter((d, i, a) => a.indexOf(d) === i).join(',');
+  return 'https://kscuapi.org/calendar.ics?show=' + encodeURIComponent(show.title) + '&from=' + settings.firstWeek + '&weeks=' + weeksOf(settings) +
+    (days ? '&days=' + days : '');
 }
 function calendarLinks(show, settings) {
   const google = show.slots.map(s => [googleCalendarUrl(show, s, settings), 'Add to Google Calendar' + (show.slots.length > 1 ? ' (' + s.day + 's)' : '')]).filter(b => b[0]);
